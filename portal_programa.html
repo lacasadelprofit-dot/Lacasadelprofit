@@ -768,7 +768,8 @@ function launchApp(ser,insc,prog){
   // 📅 si tiene el calendario conectado, trae lo nuevo al entrar
   _gc={cargando:false,error:'',info:null};
   _tg={estado:null,cargando:false,link:'',error:''};
-  setTimeout(()=>gcalSincronizar(true),800); // calendario (si está conectado) + sesiones del sistema
+  // primero se traen del servidor el programa y la inscripción actualizados; después, calendario + sesiones
+  setTimeout(()=>{portalRefrescar().finally(()=>gcalSincronizar(true));},300);
   // Onboarding primer ingreso
   if(!progreso._onboardingDone){
     const nombre=(ser.nombre||'').split(' ')[0];
@@ -3969,6 +3970,42 @@ function buildProcesoHTML(o){
 }
 
 // ── AUTO-RESTORE ──────────────────────────────────────────────────────────────
+// Al volver a entrar, el portal arranca con lo guardado en el navegador (rápido) y enseguida trae del servidor
+// el programa (áreas extra, semanas…) y la inscripción actualizados. Si algo cambió, se vuelve a dibujar.
+async function portalRefrescar(){
+  if(!curInsc||!curProg)return;
+  try{
+    if(!_sb){if(typeof supabase==='undefined')return;_sb=supabase.createClient(SUPA_URL,SUPA_KEY);}
+    const [rp,ri]=await Promise.all([
+      _sb.from('programas').select('id,data').eq('id',curProg.id),
+      _sb.from('inscripciones').select('id,data').eq('id',curInsc.id)
+    ]);
+    let cambio=false;
+    const p=rp&&rp.data&&rp.data[0];
+    if(p){
+      const np={id:p.id,...(p.data||{})};
+      if(JSON.stringify(np)!==JSON.stringify(curProg)){Object.keys(curProg).forEach(k=>{if(!(k in np))delete curProg[k];});Object.assign(curProg,np);cambio=true;}
+      const ip=allProgsList.findIndex(x=>x.id===p.id);if(ip>=0)allProgsList[ip]=curProg;
+      try{localStorage.setItem('pp_all_progs',JSON.stringify(allProgsList));}catch(e){}
+    }
+    const i=ri&&ri.data&&ri.data[0];
+    if(i&&i.data){
+      const srv={id:i.id,...i.data};
+      if(JSON.stringify(srv)!==JSON.stringify(curInsc)){
+        Object.keys(curInsc).forEach(k=>{if(!(k in srv))delete curInsc[k];});Object.assign(curInsc,srv);
+        progreso=JSON.parse(JSON.stringify(curInsc.progreso||{}));cambio=true;
+      }
+      const ii=allInscList.findIndex(x=>x.id===i.id);if(ii>=0)allInscList[ii]=curInsc;
+      try{localStorage.setItem('pp_all_insc',JSON.stringify(allInscList));}catch(e){}
+    }
+    if(cambio){
+      const col=curProg.col||'#C9A84C';
+      document.documentElement.style.setProperty('--gold',col);
+      updateProgressBar();
+      if(curTab)switchTab(curTab);
+    }
+  }catch(e){console.warn('portalRefrescar:',e.message);}
+}
 function _showLogin(){
   document.getElementById('loginScreen').style.display='flex';
   document.getElementById('app').style.display='none';
