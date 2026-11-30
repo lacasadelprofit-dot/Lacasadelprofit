@@ -15405,7 +15405,7 @@ async function renderContInstagram(sinRecargar){
   const el=document.getElementById('contInstagram');if(!el)return;
   if(!sinRecargar||!_ig.cargado){
     el.innerHTML='<div style="color:var(--muted);padding:30px;text-align:center">Cargando métricas de Instagram…</div>';
-    await _igCargar();
+    await _igCargar();await _rpCargar();
     // se actualiza sola si pasaron más de 12 horas desde la última vez (y la última salió bien)
     if(_ig.sync?.ok&&Date.now()-new Date(_ig.sync.cuando)>12*3600e3)igSincronizar(true);
   }
@@ -15431,7 +15431,10 @@ async function renderContInstagram(sinRecargar){
     return;
   }
   const per=_redPeriodo(_igDias,_igRango),desde=per.desde;
-  const P=_ig.posts.filter(p=>_redEnRango(p.fecha,per)).map(p=>({...p,valor:_igValor(p),d:new Date(p.fecha)}));
+  const P=_ig.posts.filter(p=>_redEnRango(p.fecha,per)).map(p=>({...p,valor:_igValor(p),d:new Date(p.fecha),prueba:!!_rpDePost(p)}));
+  // 🧪 reels en prueba del período (los que Instagram todavía no devuelve se suman aparte)
+  const RP=_rpLista().filter(r=>_redEnRango(r.fecha+'T12:00:00',per));
+  const RPsolo=RP.filter(r=>!r.post);
   const conAl=P.filter(p=>p.alcance);
   const prom=(a,k)=>{const v=a.map(p=>p[k]).filter(x=>x!=null);return v.length?v.reduce((s,x)=>s+(+x),0)/v.length:null;};
   const suma=(a,k)=>a.reduce((s,p)=>s+(+p[k]||0),0);
@@ -15472,16 +15475,16 @@ async function renderContInstagram(sinRecargar){
   const filas=[...P].sort(ords[_igOrden]||ords.fecha).map(p=>`<tr>
       <td><a href="${_igE(p.link)}" target="_blank" rel="noopener"><div style="width:48px;height:48px;border-radius:8px;background:var(--card2) center/cover no-repeat;${p.miniatura?`background-image:url('${_igE(p.miniatura)}')`:''}"></div></a></td>
       <td style="white-space:nowrap">${p.d.toLocaleDateString('es-AR')}<div style="font-size:10.5px;color:var(--muted)">${IG_DIAS[p.d.getDay()].slice(0,3)} ${String(p.d.getHours()).padStart(2,'0')}:${String(p.d.getMinutes()).padStart(2,'0')}</div></td>
-      <td><span class="bdg ${p.tipo==='Reel'?'b-pu':p.tipo==='Carrusel'?'b-bl':'b-gy'}">${_igE(p.tipo)}</span></td>
+      <td><span class="bdg ${p.tipo==='Reel'?'b-pu':p.tipo==='Carrusel'?'b-bl':'b-gy'}">${_igE(p.tipo)}</span>${p.prueba?'<div style="font-size:10.5px;margin-top:3px">🧪 prueba</div>':''}</td>
       <td style="max-width:280px"><div style="font-size:12px;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical">${_igE(p.texto||'')}</div></td>
       <td>${_igN(p.alcance)}</td><td>${_igN(p.vistas)}</td><td>${_igN(p.likes)}</td><td>${_igN(p.comentarios)}</td><td>${_igN(p.guardados)}</td><td>${_igN(p.compartidos)}</td><td>${_igN(p.seguidores_ganados)}</td>
       <td style="font-weight:700;color:var(--gl)">${p.valor!=null?p.valor.toFixed(1):'—'}</td></tr>`).join('');
   el.innerHTML=cab+`
     <div class="kpi-grid">
       <div class="kc go"><div class="ki">👥</div><div class="kl">Seguidores</div><div class="kv">${_igN(ultC?.seguidores)}</div><div class="ks">${difSeg!=null?(difSeg>=0?'+':'')+difSeg+' en el período':ganados?'+'+ganados+' desde publicaciones':'se mide desde que se conectó'}</div></div>
-      <div class="kc bl"><div class="ki">🗂</div><div class="kl">Publicaciones</div><div class="kv">${P.length}</div><div class="ks">${per.txt}</div></div>
+      <div class="kc bl"><div class="ki">🗂</div><div class="kl">Publicaciones</div><div class="kv">${P.length+RPsolo.length}</div><div class="ks">${per.txt}${RP.length?` · incluye ${RP.length} 🧪 en prueba`:''}</div></div>
       <div class="kc pu"><div class="ki">👁</div><div class="kl">Alcance promedio</div><div class="kv">${_igN(prom(conAl,'alcance'))}</div><div class="ks">personas por publicación</div></div>
-      <div class="kc bl"><div class="ki">▶️</div><div class="kl">Visualizaciones</div><div class="kv">${_igN(suma(P,'vistas'))}</div><div class="ks">${per.txt} · ${_igN(prom(P.filter(p=>p.vistas!=null),'vistas'))} promedio por publicación</div></div>
+      <div class="kc bl"><div class="ki">▶️</div><div class="kl">Visualizaciones</div><div class="kv">${_igN(suma(P,'vistas')+suma(RPsolo,'vistas'))}</div><div class="ks">${per.txt} · ${_igN(prom(P.filter(p=>p.vistas!=null),'vistas'))} promedio por publicación${RPsolo.some(r=>r.vistas)?` · incluye ${_igN(suma(RPsolo,'vistas'))} de 🧪 prueba`:''}</div></div>
       <div class="kc gr"><div class="ki">🔖</div><div class="kl">Guardados + compartidos</div><div class="kv">${_igN(suma(P,'guardados')+suma(P,'compartidos'))}</div><div class="ks">lo que más impulsa el algoritmo</div></div>
     </div>
     ${card('💡 Qué hacer esta semana',rec.map(r=>`<div style="font-size:13px;line-height:1.6;padding:4px 0">${r}</div>`).join(''),'margin-bottom:14px;border-color:rgba(201,168,76,.35)')}
@@ -15498,12 +15501,121 @@ async function renderContInstagram(sinRecargar){
       ${card('💬 Más comentados',[...P].filter(p=>p.comentarios).sort((a,b)=>(b.comentarios||0)-(a.comentarios||0)).slice(0,5).map(mini).join('')||'<div style="font-size:12px;color:var(--muted)">Sin datos</div>')}
       ${card('▶️ Más vistas',[...P].filter(p=>p.vistas!=null).sort((a,b)=>(b.vistas||0)-(a.vistas||0)).slice(0,5).map(mini).join('')||'<div style="font-size:12px;color:var(--muted)">Sin datos</div>')}
     </div>
+    ${_rpSeccion(RP,P,per,card)}
     <div style="font-size:11.5px;color:var(--muted);margin-bottom:8px"><b>Valor</b> = (guardados×3 + compartidos×3 + comentarios×2 + likes + seguidores×5) cada 100 personas alcanzadas. Sirve para comparar publicaciones aunque hayan llegado a distinta cantidad de gente.</div>
     <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:8px"><span style="font-size:12px;color:var(--muted)">Ordenar por:</span>
       ${[['fecha','Fecha'],['vistas','Visualizaciones'],['alcance','Alcance'],['comentarios','Comentarios'],['guardados','Guardados'],['valor','Valor'],['seguidores','Seguidores']].map(([k,l])=>`<button class="tab-btn${_igOrden===k?' active':''}" onclick="setIgOrden('${k}')">${l}</button>`).join('')}</div>
     <div style="overflow-x:auto"><table><thead><tr><th></th><th>Fecha</th><th>Tipo</th><th>Texto</th><th>Alcance</th><th>Visualizaciones</th><th>❤️</th><th>💬</th><th>🔖</th><th>↗️</th><th>➕ Seg.</th><th>Valor</th></tr></thead><tbody>${filas}</tbody>
       <tfoot><tr style="border-top:2px solid var(--border);background:rgba(201,168,76,.06);font-weight:800"><td colspan="4">TOTAL · ${P.length} publicaciones · ${per.txt}</td>${_redTot(P,['alcance','vistas','likes','comentarios','guardados','compartidos','seguidores_ganados']).map(v=>`<td>${v}</td>`).join('')}<td></td></tr></tfoot></table></div>`;
   _redGraficoSemana('igChVistas',P,'#D03E8C');
+}
+
+/* ── 🧪 REELS EN PRUEBA ──
+   Historias grabadas que se suben como "reel de prueba" (Instagram los muestra solo a gente que no sigue la cuenta),
+   para llegar a más personas. Se cuentan como publicaciones y se miden aparte.
+   Se guardan en configuracion id 'cfg_reels_prueba' → {items:[{id,fecha,texto,link,origen,estado,vistas,alcance,likes,...}]}.
+   Las métricas se cargan a mano desde la app; si tienen link y el sync de Instagram trae esa publicación
+   (por ejemplo cuando pasa a seguidores), se usan los números automáticos. */
+const RP_ID='cfg_reels_prueba';
+const RP_CAMPOS=[['vistas','▶️ Vistas'],['alcance','👁 Alcance'],['likes','❤️'],['comentarios','💬'],['guardados','🔖'],['compartidos','↗️'],['seguidores_ganados','➕ Seg.']];
+let _rp=null,_rpErr='',_rpForm=false,_rpTimer=null;
+async function _rpCargar(){
+  try{
+    const {data,error}=await _sb.from('configuracion').select('data').eq('id',RP_ID).maybeSingle();
+    if(error)throw error;
+    _rp=Array.isArray(data?.data?.items)?data.data:{items:[]};_rpErr='';
+  }catch(e){_rp=null;_rpErr=e.message||String(e);}
+}
+async function _rpGuardar(){
+  // si no se pudo leer, no se guarda nada (para no pisar lo que hay con una lista vacía)
+  if(!_rp){toast('⚠️ No se pudieron leer los reels en prueba. Recargá la página antes de guardar.','err');return false;}
+  _rp.actualizado=new Date().toISOString();
+  const {error}=await _sb.from('configuracion').upsert({id:RP_ID,data:_rp,updated_at:_rp.actualizado});
+  if(error){toast('⚠️ No se pudo guardar: '+error.message,'err');return false;}
+  return true;
+}
+const _rpCodigo=l=>(String(l||'').match(/instagram\.com\/(?:[^/?#]+\/)?(?:reels?|p|tv)\/([A-Za-z0-9_-]+)/)||[])[1]||'';
+function _rpDePost(p){const c=_rpCodigo(p.link);return (c&&_rp?.items.find(r=>_rpCodigo(r.link)===c))||null;}
+function _rpLista(){
+  if(!_rp)return [];
+  return _rp.items.map(r=>{
+    const c=_rpCodigo(r.link),post=c?_ig.posts.find(p=>_rpCodigo(p.link)===c)||null:null;
+    const o={...r,post};
+    if(post)RP_CAMPOS.forEach(([k])=>{if(post[k]!=null)o[k]=post[k];});
+    return o;
+  }).sort((a,b)=>(b.fecha||'').localeCompare(a.fecha||''));
+}
+function _rpSeccion(RP,P,per,card){
+  if(_rpErr)return card('🧪 Reels en prueba',`<div style="font-size:12.5px;color:var(--red)">No se pudieron leer: ${_igE(_rpErr)}</div>`,'margin-bottom:14px');
+  const sum=k=>RP.reduce((s,r)=>s+(+r[k]||0),0);
+  const conV=RP.filter(r=>r.vistas!=null);
+  const promV=conV.length?sum('vistas')/conV.length:null;
+  const reels=P.filter(p=>p.tipo==='Reel'&&!p.prueba&&p.vistas!=null);
+  const promReels=reels.length?reels.reduce((s,p)=>s+(+p.vistas||0),0)/reels.length:null;
+  const pasaron=RP.filter(r=>r.estado==='compartido').length;
+  const comp=promV!=null&&promReels
+    ?`${promV>=promReels?'🟢':'🟠'} Los reels en prueba promedian <b>${_igN(promV)}</b> vistas contra <b>${_igN(promReels)}</b> de tus reels normales (${promV>=promReels?'+':''}${Math.round((promV/promReels-1)*100)}%).`
+    :'Cargá las vistas de cada reel para compararlos con tus reels normales.';
+  const kpi=(ico,l,v,s)=>`<div style="flex:1;min-width:120px;background:var(--card2);border:1px solid var(--border);border-radius:10px;padding:8px 10px"><div style="font-size:11px;color:var(--muted)">${ico} ${l}</div><div style="font-size:18px;font-weight:800">${v}</div>${s?`<div style="font-size:10.5px;color:var(--muted)">${s}</div>`:''}</div>`;
+  const inp=(r,k)=>{const auto=r.post&&r.post[k]!=null;return `<input type="number" min="0" value="${r[k]??''}" ${auto?'disabled title="Automático desde Instagram"':''} onchange="rpCampo('${r.id}','${k}',this.value)" style="width:64px;padding:3px 5px;font-size:12px">`;};
+  const sel=(r,k,ops,def)=>`<select onchange="rpCampo('${r.id}','${k}',this.value)" style="padding:3px 5px;font-size:12px">${ops.map(([v,l])=>`<option value="${v}"${(r[k]||def)===v?' selected':''}>${l}</option>`).join('')}</select>`;
+  const filas=RP.map(r=>`<tr>
+      <td><input type="date" value="${_igE(r.fecha||'')}" onchange="rpCampo('${r.id}','fecha',this.value)" style="padding:3px 5px;font-size:12px;width:auto"></td>
+      <td style="min-width:200px"><input value="${_igE(r.texto||'')}" placeholder="De qué es" onchange="rpCampo('${r.id}','texto',this.value)" style="width:100%;padding:3px 6px;font-size:12px">
+        <div style="display:flex;gap:6px;align-items:center;margin-top:3px"><input value="${_igE(r.link||'')}" placeholder="Link del reel (opcional)" onchange="rpCampo('${r.id}','link',this.value)" style="flex:1;padding:3px 6px;font-size:11px">${r.link?`<a href="${_igE(r.link)}" target="_blank" rel="noopener" style="text-decoration:none">↗</a>`:''}</div>
+        ${r.post?'<div style="font-size:10.5px;color:var(--gl);margin-top:2px">🔄 Números automáticos de Instagram</div>':''}</td>
+      <td>${sel(r,'origen',[['Historia','Historia'],['Video nuevo','Video nuevo'],['Otro','Otro']],'Historia')}</td>
+      ${RP_CAMPOS.map(([k])=>`<td>${inp(r,k)}</td>`).join('')}
+      <td>${sel(r,'estado',[['prueba','🧪 En prueba'],['compartido','✅ Pasó a seguidores'],['descartado','⛔ Quedó en prueba']],'prueba')}</td>
+      <td><button class="btn btn-sm" onclick="rpBorrar('${r.id}')" title="Eliminar">🗑</button></td></tr>`).join('');
+  const hoy=new Date().toISOString().slice(0,10);
+  const form=_rpForm?`<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end;background:var(--card2);border:1px solid var(--border);border-radius:10px;padding:10px;margin-bottom:10px">
+      <label style="font-size:11px;color:var(--muted)">Fecha<br><input type="date" id="rpFecha" value="${hoy}" style="padding:4px 6px;font-size:12px;width:auto"></label>
+      <label style="font-size:11px;color:var(--muted)">Cuántos<br><input type="number" id="rpCant" value="1" min="1" max="50" style="padding:4px 6px;font-size:12px;width:64px"></label>
+      <label style="font-size:11px;color:var(--muted)">Origen<br><select id="rpOrigen" style="padding:4px 6px;font-size:12px"><option>Historia</option><option>Video nuevo</option><option>Otro</option></select></label>
+      <label style="font-size:11px;color:var(--muted);flex:1;min-width:160px">De qué es<br><input id="rpTexto" placeholder="Ej: historia sesión en la playa" style="width:100%;padding:4px 6px;font-size:12px"></label>
+      <label style="font-size:11px;color:var(--muted);flex:1;min-width:160px">Link (si es uno solo)<br><input id="rpLink" placeholder="https://www.instagram.com/reel/…" style="width:100%;padding:4px 6px;font-size:12px"></label>
+      <button class="btn btn-p btn-sm" onclick="rpAgregar()">💾 Guardar</button><button class="btn btn-sm" onclick="rpNuevo(false)">Cancelar</button></div>`:'';
+  return card(`🧪 Reels en prueba · ${per.txt}`,`
+    <div style="font-size:12px;color:var(--muted);line-height:1.6;margin-bottom:10px">Historias que subís como reel de prueba: Instagram las muestra solo a gente que <b>no</b> te sigue. Se suman a tus publicaciones. Las métricas las ves en la app (en el reel, <b>Ver estadísticas</b>) y las cargás acá. Si pegás el link y el reel aparece en Instagram (por ejemplo cuando pasa a seguidores), los números se completan solos.</div>
+    <div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px">
+      ${kpi('🧪','Reels en prueba',RP.length,RP.filter(r=>r.origen==='Historia'||!r.origen).length+' historias')}
+      ${kpi('▶️','Vistas',_igN(sum('vistas')),promV!=null?_igN(promV)+' promedio':'')}
+      ${kpi('➕','Seguidores ganados',_igN(sum('seguidores_ganados')),'')}
+      ${kpi('↗️','Compartidos + guardados',_igN(sum('compartidos')+sum('guardados')),'')}
+      ${kpi('✅','Pasaron a seguidores',pasaron,RP.length?Math.round(pasaron*100/RP.length)+'%':'')}
+    </div>
+    <div style="font-size:12.5px;margin-bottom:10px">${comp}</div>
+    ${form}${_rpForm?'':`<button class="btn btn-p btn-sm" onclick="rpNuevo(true)" style="margin-bottom:10px">➕ Agregar reels en prueba</button>`}
+    ${RP.length?`<div style="overflow-x:auto" id="rpTabla"><table><thead><tr><th>Fecha</th><th>Reel</th><th>Origen</th>${RP_CAMPOS.map(([,l])=>`<th>${l}</th>`).join('')}<th>Estado</th><th></th></tr></thead><tbody>${filas}</tbody></table></div>`
+      :'<div style="font-size:12px;color:var(--muted)">Todavía no hay reels en prueba en este período.</div>'}`,'margin-bottom:14px;border-color:rgba(155,130,212,.4)');
+}
+function rpNuevo(abrir){_rpForm=!!abrir;renderContInstagram(true);}
+async function rpAgregar(){
+  if(!_rp){toast('⚠️ No se pudieron leer los reels en prueba. Recargá la página.','err');return;}
+  const g=id=>(document.getElementById(id)?.value||'').trim();
+  const fecha=g('rpFecha')||new Date().toISOString().slice(0,10),origen=g('rpOrigen')||'Historia',texto=g('rpTexto'),link=g('rpLink');
+  const n=Math.max(1,Math.min(50,parseInt(g('rpCant'),10)||1));
+  const base=Date.now().toString(36);
+  for(let i=0;i<n;i++)_rp.items.push({id:'rp'+base+'_'+i,fecha,origen,estado:'prueba',creado:new Date().toISOString(),
+    texto:n>1?((texto||origen)+' '+(i+1)):texto,link:n>1?'':link});
+  if(await _rpGuardar()){_rpForm=false;toast(`🧪 ${n} reel${n>1?'s':''} en prueba agregado${n>1?'s':''}`);}
+  renderContInstagram(true);
+}
+async function rpCampo(id,k,v){
+  const r=_rp?.items.find(x=>x.id===id);if(!r)return;
+  r[k]=RP_CAMPOS.some(([c])=>c===k)?(v===''?null:Math.max(0,Math.round(+v)||0)):v;
+  if(!(await _rpGuardar()))return;
+  // se redibuja para actualizar los totales, esperando a que termines de cargar la fila
+  clearTimeout(_rpTimer);
+  const redibujar=()=>{if(document.getElementById('rpTabla')?.contains(document.activeElement)){_rpTimer=setTimeout(redibujar,1500);return;}renderContInstagram(true);};
+  _rpTimer=setTimeout(redibujar,k==='link'||k==='fecha'||k==='estado'?0:1200);
+}
+async function rpBorrar(id){
+  if(!_rp||!confirm('¿Eliminar este reel en prueba?'))return;
+  _rp.items=_rp.items.filter(x=>x.id!==id);
+  if(await _rpGuardar())toast('🗑 Eliminado');
+  renderContInstagram(true);
 }
 
 /* ── 🎵 TikTok (api/tiktok: conectar con OAuth una vez, después sync) ──
