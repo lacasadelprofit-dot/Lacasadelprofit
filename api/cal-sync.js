@@ -161,13 +161,45 @@ function clavesDe(insc, areas) {
   return out;
 }
 
+// sesiones del sistema: recibidas (a su nombre o con su serId) y dadas (con su nombre como facilitador)
+async function sesionesDe(insc) {
+  const ser = insc.serId ? await fila('seres', insc.serId) : null;
+  const nombre = String((ser && ser.data && ser.data.nombre) || '').trim();
+  const out = new Map();
+  const sel = 'select=id,data';
+  const listas = [];
+  if (insc.serId) listas.push(['rec', await sb(`sessions?data->>serId=eq.${encodeURIComponent(insc.serId)}&${sel}`)]);
+  if (nombre) {
+    listas.push(['rec', await sb(`sessions?data->>ser=ilike.${encodeURIComponent(nombre)}&${sel}`)]);
+    // dadas: el facilitador tiene que coincidir con el nombre (o empezar igual: "Juan Cruz" ↔ "Juan Cruz Alonso")
+    const dos = nombre.split(/\s+/).slice(0, 2).join(' ');
+    const cand = await sb(`sessions?data->>facilitador=ilike.${encodeURIComponent('*' + dos + '*')}&${sel}`);
+    const n = norm(nombre);
+    listas.push(['dad', (cand || []).filter(r => { const fz = norm(r.data && r.data.facilitador); return fz && (fz === n || fz.startsWith(n) || n.startsWith(fz)); })]);
+  }
+  for (const [tipo, filas] of listas) for (const r of (filas || [])) {
+    const d = r.data || {}, dia = String(d.fecha || '').slice(0, 10);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(dia) || /cancel|no asist|anulad/i.test(d.estado || '')) continue;
+    const yo = tipo === 'dad' && norm(d.ser) !== norm(nombre);
+    const key = r.id;
+    if (out.has(key) && !yo) continue;
+    const quien = String(d.ser || '').trim().split(/\s+/)[0];
+    out.set(key, { id: r.id, dia, hora: (m => m ? m[1].padStart(2, '0') + ':' + m[2] : null)(String(d.hora || '').match(/^(\d{1,2}):(\d{2})/)), min: +d.duracion > 0 ? +d.duracion : 60,
+      titulo: (yo ? 'Sesión dada · ' : 'Sesión recibida · ') + String(d.sesion || 'Sesión').trim().slice(0, 40) + (yo && quien ? ' · ' + quien : '') });
+  }
+  return [...out.values()];
+}
+
 async function sincronizar(inscId, url) {
   const row = await fila('inscripciones', inscId);
   if (!row) throw new Error('No existe la inscripción');
   const insc = row.data || {};
-  const r = await fetch(url, { headers: { 'User-Agent': 'portal-programa-cal-sync' }, signal: AbortSignal.timeout(8000) });
-  if (!r.ok) throw new Error(r.status === 404 ? 'El calendario no existe o la dirección cambió. Volvé a pegarla.' : 'El calendario respondió ' + r.status);
-  const txt = await r.text();
+  let txt = 'BEGIN:VCALENDAR\nEND:VCALENDAR'; // sin calendario: solo se leen las sesiones del sistema
+  if (url) {
+    const r = await fetch(url, { headers: { 'User-Agent': 'portal-programa-cal-sync' }, signal: AbortSignal.timeout(8000) });
+    if (!r.ok) throw new Error(r.status === 404 ? 'El calendario no existe o la dirección cambió. Volvé a pegarla.' : 'El calendario respondió ' + r.status);
+    txt = await r.text();
+  }
   if (!txt.includes('BEGIN:VCALENDAR')) throw new Error('Esa dirección no es un calendario (.ics).');
   const { tzCal, evs } = parsearIcs(txt);
   const tz = (() => { try { new Intl.DateTimeFormat('en', { timeZone: tzCal }); return tzCal; } catch { return TZ_DEF; } })();
@@ -186,7 +218,13 @@ async function sincronizar(inscId, url) {
   const ignorarEv = insc.calIgnorarEv || {}; // actividades sueltas que el participante borró del detalle
   const habTrack = insc.habTrack || {};
   const calMarcas = insc.calMarcas || {};
-  let nuevos = 0; const detectados = [], sinCoincidir = new Map();
+  let nuevos = 0; const detectados = [], sinCoincidir = new Map(), sinArea = new Map();
+  // 😴 SUEÑO: eventos "Dormir" / "Sueño" (o las palabras de data.suenoClaves). No son hábitos: se guardan aparte,
+  // en el día en que te despertás. data.sueno['AAAA-MM-DD'] = {min, ini, fin, src:'cal'|'manual'}; años anteriores en data.suenoHist['AAAA-MM'] = {min, noches}
+  const clavesSueno = (Array.isArray(insc.suenoClaves) && insc.suenoClaves.length ? insc.suenoClaves : ['dormi', 'sueno', 'sleep']).map(x => norm(x).trim()).filter(x => x.length >= 3);
+  const suenoIgn = insc.suenoIgnorar || {};
+  const sueCal = {}, suenoHist = {};
+  const diaYHora = ms => { const p = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date(ms)).map(x => [x.type, x.value])); return { dia: p.year + '-' + p.month + '-' + p.day, hora: p.hour + ':' + p.minute }; };
   const calDet = {}; // calDet[día][área] = [{t, min, h, src:'cal', id}]: qué actividad fue y cuánto duró
   // historial de años anteriores (antes de 'desde'): calHist['AAAA-MM'][área] = {min, veces, act:{título:{t,min,veces,conMin}}}
   const calHist = {};
@@ -199,15 +237,32 @@ async function sincronizar(inscId, url) {
   for (const ev of evs) {
     if (!ev.inicio || !ev.titulo || ev.estado === 'CANCELLED') continue;
     const t = norm(ev.titulo);
-    const areas = AREAS_P.filter(a => claves[a].some(k => t.includes(k)));
     const min = duracionMin(ev, tz);
+    if (clavesSueno.some(k => t.includes(k))) {
+      if (min) for (const oc of ocurrencias(ev, desdeHist, hoy, tz, ev.rrule ? modificadas[ev.uid] : null)) {
+        const finMs = oc.ms + min * 60000;
+        if (finMs > ahora) continue; // todavía no te despertaste
+        const fin = diaYHora(finMs), dia = fin.dia;
+        if (suenoIgn[dia]) continue;
+        if (dia < desde) { const m = dia.slice(0, 7), o = suenoHist[m] = suenoHist[m] || { min: 0, noches: 0, dias: {} }; o.min += min; o.dias[dia] = 1; continue; }
+        (sueCal[dia] = sueCal[dia] || []).push([oc.ms, finMs]); // tramos: después se juntan los que se pisan
+      }
+      continue; // el sueño no cuenta como hábito
+    }
+    const areas = AREAS_P.filter(a => claves[a].some(k => t.includes(k)));
     for (const oc of ocurrencias(ev, areas.length ? desdeHist : desde, hoy, tz, ev.rrule ? modificadas[ev.uid] : null)) {
       if (oc.ms > ahora) continue; // solo lo que ya pasó
       if (oc.dia < desde) { // años anteriores: solo al resumen
         areas.forEach(a => { if (!ignorar[oc.dia + '|' + a] && !ignorarEv[(ev.uid || ev.titulo) + '@' + oc.dia]) sumarHist(oc.dia, a, ev.titulo, min); });
         continue;
       }
-      if (!areas.length) { if (oc.dia >= sumar(hoy, -7)) sinCoincidir.set(ev.titulo, oc.dia); continue; }
+      if (!areas.length) {
+        if (oc.dia >= sumar(hoy, -7)) sinCoincidir.set(ev.titulo, oc.dia);
+        // todos los eventos del último año que no son de ningún área, agrupados por título
+        const k = norm(ev.titulo).trim().slice(0, 60), x = sinArea.get(k) || { titulo: ev.titulo.trim().slice(0, 80), veces: 0, ultimo: '', min: 0 };
+        x.veces++; x.min += min || 0; if (oc.dia > x.ultimo) x.ultimo = oc.dia; sinArea.set(k, x);
+        continue;
+      }
       for (const a of areas) {
         if (ignorar[oc.dia + '|' + a]) continue;
         habTrack[oc.dia] = habTrack[oc.dia] || {};
@@ -223,13 +278,34 @@ async function sincronizar(inscId, url) {
       }
     }
   }
+  // 🌀 SESIONES del sistema (tabla sessions): las que diste como facilitador y las que recibiste cuentan en Espiritual
+  // (o en el área de data.sesionesArea; 'no' = no contarlas). 60 min cada una. Si ya está en el calendario a la misma hora, no se repite.
+  let sesionesN = 0;
+  const areaSes = insc.sesionesArea === 'no' ? null : (AREAS_P.includes(insc.sesionesArea) ? insc.sesionesArea : 'espiritual');
+  if (areaSes) {
+    try {
+      for (const x of await sesionesDe(insc)) {
+        if (x.dia > hoy || x.dia < desdeHist) continue;
+        if (ignorar[x.dia + '|' + areaSes] || ignorarEv['ses' + x.id + '@' + x.dia]) continue;
+        sesionesN++;
+        if (x.dia < desde) { sumarHist(x.dia, areaSes, x.titulo, x.min); continue; }
+        const ya = ((calDet[x.dia] || {})[areaSes] || []).some(e => x.hora && e.h === x.hora);
+        habTrack[x.dia] = habTrack[x.dia] || {}; calMarcas[x.dia] = calMarcas[x.dia] || {};
+        if (!habTrack[x.dia][areaSes]) { habTrack[x.dia][areaSes] = true; nuevos++; }
+        calMarcas[x.dia][areaSes] = x.titulo;
+        if (!ya) { calDet[x.dia] = calDet[x.dia] || {}; (calDet[x.dia][areaSes] = calDet[x.dia][areaSes] || []).push({ t: x.titulo, min: x.min, h: x.hora, src: 'cal', ses: true, id: 'ses' + x.id + '@' + x.dia }); }
+        detectados.push({ dia: x.dia, area: areaSes, titulo: x.titulo, min: x.min, hora: x.hora });
+      }
+    } catch (e) { /* si no se pueden leer las sesiones, sigue el resto */ }
+  }
   // recortar: por mes y área quedan las actividades con más tiempo / más veces
   Object.values(calHist).forEach(m => Object.values(m).forEach(o => {
     const top = Object.entries(o.act).sort((x, y) => y[1].min - x[1].min || y[1].veces - x[1].veces).slice(0, HIST_ACT_MAX);
     o.act = Object.fromEntries(top);
   }));
   const mesesHist = Object.keys(calHist).sort();
-  const calSync = { cuando: new Date().toISOString(), nuevos, detectados: detectados.length, desde, hasta: hoy, histDesde: mesesHist[0] || null };
+  const calSync = { cuando: new Date().toISOString(), nuevos, detectados: detectados.length, desde, hasta: hoy, histDesde: mesesHist[0] || null,
+    eventosLeidos: evs.length, sesiones: sesionesN, conCalendario: !!url, sinAreaTitulos: sinArea.size, sinAreaVeces: [...sinArea.values()].reduce((s, x) => s + x.veces, 0) };
   // se vuelve a leer justo antes de guardar, para no pisar lo que el portal haya guardado mientras tanto
   const fresca = (await fila('inscripciones', inscId))?.data || insc;
   const ign = fresca.calIgnorar || {};
@@ -255,13 +331,26 @@ async function sincronizar(inscId, url) {
     Object.keys(det[d]).forEach(a => { if (det[d][a]) { det[d][a] = det[d][a].filter(x => x.src !== 'cal'); if (!det[d][a].length) delete det[d][a]; } });
     if (!Object.keys(det[d]).length) delete det[d];
   });
-  const nueva = { ...fresca, habTrack: ht, habDet: det, calMarcas: { ...(fresca.calMarcas || {}), ...calMarcas }, calHist, calSync, calConectado: true };
+  // sueño: en el último año, lo del calendario se reemplaza y lo cargado a mano se conserva
+  const sueno = fresca.sueno || {};
+  Object.keys(sueno).forEach(d => { if (sueno[d] && sueno[d].src === 'cal') delete sueno[d]; });
+  Object.entries(sueCal).forEach(([d, tramos]) => {
+    if (sueno[d] || (fresca.suenoIgnorar || {})[d]) return;
+    tramos.sort((a, b) => a[0] - b[0]);
+    let min = 0, cur = null;
+    tramos.forEach(([a, b]) => { if (cur && a <= cur[1]) cur[1] = Math.max(cur[1], b); else { if (cur) min += cur[1] - cur[0]; cur = [a, b]; } });
+    if (cur) min += cur[1] - cur[0];
+    sueno[d] = { min: Math.round(min / 60000), ini: diaYHora(tramos[0][0]).hora, fin: diaYHora(Math.max(...tramos.map(x => x[1]))).hora, src: 'cal' };
+  });
+  Object.values(suenoHist).forEach(o => { o.noches = Object.keys(o.dias).length; delete o.dias; });
+  const nueva = { ...fresca, habTrack: ht, habDet: det, calMarcas: { ...(fresca.calMarcas || {}), ...calMarcas }, calHist, sueno, suenoHist, calSync, calConectado: !!url };
   await sb(`inscripciones?id=eq.${encodeURIComponent(inscId)}`, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ data: nueva }) });
   return {
-    habTrack: nueva.habTrack, habDet: nueva.habDet, calMarcas: nueva.calMarcas, calHist, calSync,
+    habTrack: nueva.habTrack, habDet: nueva.habDet, calMarcas: nueva.calMarcas, calHist, sueno, suenoHist, calSync,
     detectados: detectados.sort((a, b) => b.dia.localeCompare(a.dia)).slice(0, 40),
     sinCoincidir: [...sinCoincidir].sort((a, b) => b[1].localeCompare(a[1])).slice(0, 15).map(([titulo, dia]) => ({ titulo: titulo.slice(0, 80), dia })),
-    claves
+    claves,
+    sinArea: [...sinArea.values()].sort((a, b) => b.veces - a.veces || b.ultimo.localeCompare(a.ultimo)).slice(0, 150)
   };
 }
 
@@ -323,7 +412,7 @@ module.exports = async function handler(req, res) {
     }
     // sync
     const con = await fila('calendario_conexiones', inscId);
-    if (!con || !con.data?.url) return res.status(200).json({ ok: true, conectado: false });
+    if (!con || !con.data?.url) { const r0 = await sincronizar(inscId, null); return res.status(200).json({ ok: true, conectado: false, ...r0 }); }
     const r = await sincronizar(inscId, con.data.url);
     await guardar({ ...con.data, ultima_sync: r.calSync.cuando, ultimo_error: '' });
     return res.status(200).json({ ok: true, conectado: true, ...r });
@@ -331,3 +420,6 @@ module.exports = async function handler(req, res) {
     return res.status(500).json({ ok: false, error: e.message });
   }
 };
+
+// funciones compartidas con /api/telegram (mismas áreas, palabras clave y fechas)
+module.exports.util = { sb, fila, norm, raices, areasDe, clavesDe, sumar, hoyEn, validar, sincronizar, TZ_DEF };
