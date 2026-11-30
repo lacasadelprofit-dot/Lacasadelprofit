@@ -87,6 +87,34 @@ function textoFoco(insc, A, hoy, soloAtrasos) {
   return lin;
 }
 
+// 👥 las 5 personas de la semana las escribe el participante (data.personasSemana['lunes AAAA-MM-DD'] = {lista, fecha, src});
+// lo que detecta el calendario (data.personas) se muestra como ayuda
+function personasCalendario(insc, desde, hasta, n) {
+  const m = new Map();
+  Object.entries(insc.personas || {}).forEach(([d, o]) => { if (d < desde || d > hasta) return; Object.entries(o || {}).forEach(([p, [min, v]]) => { const k = norm(p); const x = m.get(k) || { p, min: 0, v: 0 }; x.min += min || 0; x.v += v || 0; m.set(k, x); }); });
+  return [...m.values()].sort((a, b) => b.min - a.min || b.v - a.v).slice(0, n || 5);
+}
+function cierreSemana(insc, A, hoy) {
+  const lun = lunes(hoy), dias = rango(lun, hoy), ht = insc.habTrack || {}, S = insc.sueno || {}, AN = insc.animo || {};
+  const L = [`📅 <b>Cierre de la semana</b> · ${fd(lun)} → ${fd(hoy)}`, ''];
+  L.push('✅ ' + A.map(a => `${a.ico} ${dias.filter(d => ht[d] && ht[d][a.k]).length}/7`).join(' · '));
+  const min = dias.reduce((t, d) => t + A.reduce((u, a) => u + det(insc, d, a.k).reduce((w, x) => w + (+x.min || 0), 0), 0), 0);
+  if (min) L.push(`⏱ Tiempo dedicado: ${fmtMin(min)}`);
+  const no = dias.filter(d => S[d] && S[d].min); if (no.length) L.push(`😴 Sueño: ${fmtMin(no.reduce((t, d) => t + S[d].min, 0) / no.length)} promedio`);
+  const e = dias.map(d => (AN[d] || {}).e).filter(Boolean); if (e.length) L.push(`⚡ Energía ${f1(e.reduce((t, x) => t + x, 0) / e.length)}`);
+  const fo = textoFoco(insc, A, hoy, false); if (fo.length) L.push('🎯 ' + fo.join(' · '));
+  const ya = (insc.personasSemana || {})[lun];
+  L.push('');
+  if (ya && ya.lista && ya.lista.length) L.push('👥 <b>Tus personas de la semana</b>: ' + ya.lista.map(esc).join(' · '));
+  else {
+    L.push('👥 <b>¿Cuáles fueron las 5 personas con las que más tiempo pasaste esta semana?</b>');
+    const ayuda = personasCalendario(insc, lun, hoy, 6);
+    if (ayuda.length) L.push('   <i>Según tu calendario: ' + ayuda.map(x => esc(x.p) + (x.min ? ' ' + fmtMin(x.min) : '')).join(' · ') + '</i>');
+    L.push('💬 Respondé: <i>personas: …, …, …, …, …</i>');
+  }
+  return L.join('\n');
+}
+
 function mensajeDia(insc, A, hoy, nombre) {
   const ht = (insc.habTrack || {})[hoy] || {}, S = (insc.sueno || {})[hoy], an = (insc.animo || {})[hoy] || {}, di = (insc.diario || {})[hoy];
   const L = [`🌙 <b>Tu día${nombre ? ', ' + esc(nombre) : ''}</b> · ${diaSemana(hoy)} ${fd(hoy)}`, ''];
@@ -114,6 +142,7 @@ function mensajeDia(insc, A, hoy, nombre) {
   if (!di) falta.push('lo mejor: …');
   if (!reg.some(x => x.tipo === 'palabra')) falta.push('palabra: …');
   if (falta.length) L.push('', `💬 Respondé para anotar: <i>${falta.join(', ')}</i>`);
+  if (new Date(hoy + 'T12:00:00Z').getUTCDay() === 0) L.push('', '━━━━━━━━━━━━', cierreSemana(insc, A, hoy));
   return L.join('\n');
 }
 
@@ -149,6 +178,12 @@ function mensaje21(insc, A, hoy, ciclo) {
   const pal = delCiclo('palabra'), apr = delCiclo('aprendizaje'), gra = delCiclo('gratitud');
   if (pal.length) L.push('', '🔤 Tus palabras: ' + pal.map(([, t]) => '<b>' + esc(t.slice(0, 30)) + '</b>').join(' · '));
   if (apr.length) L.push('', '💡 Aprendizajes:', ...apr.slice(-5).map(([d, t]) => `   ${fd(d)} · ${esc(t.slice(0, 200))}`));
+  const PS = Object.entries(insc.personasSemana || {}).filter(([k]) => k >= lunes(desde) && k <= hoy);
+  if (PS.length) {
+    const cuenta = new Map(); PS.forEach(([, v]) => (v.lista || []).forEach(p => { const k = norm(p); const x = cuenta.get(k) || { p, n: 0 }; x.n++; cuenta.set(k, x); }));
+    const top = [...cuenta.values()].sort((a, b) => b.n - a.n);
+    L.push('', `👥 Tus personas en estas ${PS.length} semana${PS.length === 1 ? '' : 's'}: ` + top.slice(0, 8).map(x => esc(x.p) + (x.n > 1 ? ' ×' + x.n : '')).join(' · '));
+  }
   if (gra.length) L.push('', `🙏 ${gra.length} momento${gra.length === 1 ? '' : 's'} de gratitud anotado${gra.length === 1 ? '' : 's'}`);
   return L.join('\n');
 }
@@ -184,6 +219,21 @@ async function anotar(inscId, texto) {
     ops.push({ c: 'reg', d, v: item });
     ok.push(REG_ICO[tipo] + ' ' + (tipo === 'nota' ? 'nota guardada' : tipo === 'mejor' ? 'lo mejor del día' : tipo) + (d !== hoy ? ' (' + fd(d) + ')' : ''));
   };
+  // 👥 "personas: Pedro, Ana, María…" → las personas de la semana (si es lunes, de la semana que terminó)
+  {
+    const mp = String(texto).trim().match(/^(?:las\s+)?(?:\d\s+)?personas(?:\s+de\s+(?:la|esta)\s+semana)?\s*[:\-]\s*([\s\S]+)$/i);
+    if (mp) {
+      const lista = mp[1].split(/\s*(?:,|;|\n|\sy\s|\se\s|·|\/)\s*/i).map(x => x.trim().replace(/^\d+[.)-]\s*/, '')).filter(Boolean).map(x => x.charAt(0).toUpperCase() + x.slice(1)).slice(0, 10);
+      if (lista.length) {
+        const semana = new Date(hoy + 'T12:00:00Z').getUTCDay() === 1 ? lunes(sumar(hoy, -1)) : lunes(hoy);
+        const v = { lista, fecha: hoy, src: 'telegram' };
+        insc.personasSemana = insc.personasSemana || {}; insc.personasSemana[semana] = v;
+        ops.push({ c: 'perSem', k: semana, v });
+        ok.push('👥 tus personas de la semana del ' + fd(semana) + ': ' + lista.map(esc).join(' · '));
+        texto = '';
+      }
+    }
+  }
   // si el mensaje entero empieza con "palabra:", "aprendizaje:", "nota:"… se guarda completo (aunque tenga comas)
   {
     let t = String(texto).trim(), d = hoy;
@@ -239,7 +289,7 @@ async function anotar(inscId, texto) {
   if (ok.length) {
     const fresca = (await fila('inscripciones', inscId))?.data || {};
     const nueva = { ...fresca };
-    ['habDet', 'habTrack', 'sueno', 'animo', 'diario', 'registro', 'habOff', 'suenoIgnorar'].forEach(k => { if (insc[k] !== undefined) nueva[k] = insc[k]; });
+    ['habDet', 'habTrack', 'sueno', 'animo', 'diario', 'registro', 'personasSemana', 'habOff', 'suenoIgnorar'].forEach(k => { if (insc[k] !== undefined) nueva[k] = insc[k]; });
     nueva.tgLog = [...(fresca.tgLog || []), { ts: Date.now(), ops }].slice(-40);
     await sb(`inscripciones?id=eq.${encodeURIComponent(inscId)}`, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ data: nueva }) });
   }
@@ -255,7 +305,8 @@ const AYUDA = [
   '• <b>Energía / ánimo</b> del 1 al 5: <i>energía 4</i> · <i>ánimo 3</i>',
   '• <b>Registro del día</b>: <i>lo mejor: …</i> · <i>palabra: …</i> · <i>aprendizaje: …</i> · <i>gratitud: …</i> · <i>nota: …</i>',
   '   (si escribís algo suelto, lo guardo como nota del día)',
-  '• Para otro día: <i>ayer gym 45</i>', '',
+  '• Para otro día: <i>ayer gym 45</i>',
+  '• <b>Domingo, cierre de semana</b>: <i>personas: Pedro, Ana, María, Lucía, Sofi</i>', '',
   'Comandos: /hoy (tu día) · /resumen (últimos 21 días) · /ayuda'
 ].join('\n');
 

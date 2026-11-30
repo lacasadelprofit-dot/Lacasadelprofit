@@ -59,6 +59,7 @@ function fechaLocal(valor, params, tz) {
 function parsearIcs(txt) {
   const lineas = txt.replace(/\r\n[ \t]/g, '').replace(/\n[ \t]/g, '').split(/\r?\n/);
   const tzCal = (lineas.find(l => l.startsWith('X-WR-TIMEZONE:')) || '').slice(14).trim() || TZ_DEF;
+  const calNombre = (lineas.find(l => l.startsWith('X-WR-CALNAME:')) || '').slice(13).trim().toLowerCase();
   const evs = []; let ev = null;
   for (const l of lineas) {
     if (l === 'BEGIN:VEVENT') { ev = { exdate: [] }; continue; }
@@ -68,7 +69,11 @@ function parsearIcs(txt) {
     const izq = l.slice(0, i), val = l.slice(i + 1);
     const [nombre, ...ps] = izq.split(';');
     const params = Object.fromEntries(ps.map(p => p.split('=')));
-    if (nombre === 'SUMMARY') ev.titulo = val.replace(/\\,/g, ',').replace(/\\;/g, ';').replace(/\\n/gi, ' ').replace(/\\\\/g, '\\');
+    if (nombre === 'ATTENDEE' || nombre === 'ORGANIZER') {
+      const cn = String(params.CN || '').replace(/^"|"$/g, '').trim(), mail = (val.match(/mailto:(.+)$/i) || [])[1] || '';
+      (ev.gente = ev.gente || []).push({ cn, mail: mail.toLowerCase(), org: nombre === 'ORGANIZER' });
+    }
+    else if (nombre === 'SUMMARY') ev.titulo = val.replace(/\\,/g, ',').replace(/\\;/g, ';').replace(/\\n/gi, ' ').replace(/\\\\/g, '\\');
     else if (nombre === 'DTSTART') ev.inicio = { val, params };
     else if (nombre === 'DTEND') ev.fin = { val, params };
     else if (nombre === 'DURATION') ev.duracion = val;
@@ -78,7 +83,7 @@ function parsearIcs(txt) {
     else if (nombre === 'UID') ev.uid = val;
     else if (nombre === 'STATUS') ev.estado = val;
   }
-  return { tzCal, evs };
+  return { tzCal, evs, calNombre };
 }
 
 const DOW = ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA'];
@@ -161,6 +166,32 @@ function clavesDe(insc, areas) {
   return out;
 }
 
+// 👥 PERSONAS: con quién pasás el tiempo. Del título ("Café con Pedro", "Almuerzo con Ana y Lucía"), de los invitados
+// del evento, de las sesiones y de lo cargado a mano. data.personas['AAAA-MM-DD'] = {Nombre: [min, veces]} (último año),
+// data.personasHist['AAAA-MM'] = {Nombre: [min, veces]} (años anteriores).
+const P_ART = new Set(['mi', 'mis', 'el', 'la', 'los', 'las', 'un', 'una', 'unos', 'unas', 'su', 'sus', 'tu', 'tus', 'de', 'del', 'al', 'nuestro', 'nuestra']);
+const P_NO = new Set(['ganas', 'todo', 'todos', 'nada', 'calma', 'tiempo', 'amor', 'foco', 'paz', 'fe', 'energia', 'alegria', 'cuidado', 'atencion', 'musica', 'agua']);
+function limpiarNombre(x) {
+  const w = String(x || '').replace(/["“”()[\]]/g, ' ').trim().split(/\s+/).filter(p => p && !P_ART.has(p.toLowerCase())).slice(0, 2);
+  const n = w.map(p => p.charAt(0).toUpperCase() + p.slice(1)).join(' ').replace(/[.,;:!?]+$/, '');
+  return n.length >= 2 && /[a-záéíóúñü]/i.test(n) && !P_NO.has(norm(n)) ? n.slice(0, 40) : '';
+}
+function personasDeTitulo(t) {
+  const m = String(t || '').match(/(?:^|\s)(?:con|with|c\/)\s+(.+)$/i); if (!m) return [];
+  const resto = m[1].split(/\s(?:en|para|por|a las|a la|desde|hasta|sobre|de las|de la|\d)|\s*[@\-–(|·]/i)[0];
+  return [...new Set(resto.split(/\s*(?:,|\sy\s|\se\s|&|\+|\/)\s*/i).map(limpiarNombre).filter(Boolean))].slice(0, 6);
+}
+function personasDeEvento(ev, yo, calNombre) {
+  const out = personasDeTitulo(ev.titulo);
+  (ev.gente || []).forEach(g => {
+    if (g.org) return;
+    if (g.mail && (g.mail === calNombre || (yo.mail && g.mail === yo.mail))) return;
+    const n = limpiarNombre(g.cn && !g.cn.includes('@') ? g.cn : '');
+    if (n && !out.some(o => norm(o) === norm(n))) out.push(n);
+  });
+  return out.filter(n => !yo.nombre || (norm(n) !== norm(yo.nombre) && !norm(yo.nombre).startsWith(norm(n) + ' ')));
+}
+
 // sesiones del sistema: recibidas (a su nombre o con su serId) y dadas (con su nombre como facilitador)
 async function sesionesDe(insc) {
   const ser = insc.serId ? await fila('seres', insc.serId) : null;
@@ -185,7 +216,8 @@ async function sesionesDe(insc) {
     if (out.has(key) && !yo) continue;
     const quien = String(d.ser || '').trim().split(/\s+/)[0];
     out.set(key, { id: r.id, dia, hora: (m => m ? m[1].padStart(2, '0') + ':' + m[2] : null)(String(d.hora || '').match(/^(\d{1,2}):(\d{2})/)), min: +d.duracion > 0 ? +d.duracion : 60,
-      titulo: (yo ? 'Sesión dada · ' : 'Sesión recibida · ') + String(d.sesion || 'Sesión').trim().slice(0, 40) + (yo && quien ? ' · ' + quien : '') });
+      titulo: (yo ? 'Sesión dada · ' : 'Sesión recibida · ') + String(d.sesion || 'Sesión').trim().slice(0, 40) + (yo && quien ? ' · ' + quien : ''),
+      persona: limpiarNombre(yo ? d.ser : d.facilitador) });
   }
   return [...out.values()];
 }
@@ -201,7 +233,7 @@ async function sincronizar(inscId, url) {
     txt = await r.text();
   }
   if (!txt.includes('BEGIN:VCALENDAR')) throw new Error('Esa dirección no es un calendario (.ics).');
-  const { tzCal, evs } = parsearIcs(txt);
+  const { tzCal, evs, calNombre } = parsearIcs(txt);
   const tz = (() => { try { new Intl.DateTimeFormat('en', { timeZone: tzCal }); return tzCal; } catch { return TZ_DEF; } })();
   const hoy = hoyEn(tz), ahora = Date.now();
   let desde = sumar(hoy, -DIAS_ATRAS);
@@ -219,6 +251,14 @@ async function sincronizar(inscId, url) {
   const habTrack = insc.habTrack || {};
   const calMarcas = insc.calMarcas || {};
   let nuevos = 0; const detectados = [], sinCoincidir = new Map(), sinArea = new Map();
+  const personas = {}, personasHist = {}, vistoPer = new Set();
+  let yo = { nombre: '', mail: '' };
+  try { const sr = insc.serId ? await fila('seres', insc.serId) : null; yo = { nombre: String((sr && sr.data && sr.data.nombre) || ''), mail: String((sr && sr.data && sr.data.email) || '').toLowerCase() }; } catch (e) { }
+  const sumarPersona = (dia, n, min, clave) => {
+    if (clave) { if (vistoPer.has(clave)) return; vistoPer.add(clave); }
+    const o = dia < desde ? ((personasHist[dia.slice(0, 7)] = personasHist[dia.slice(0, 7)] || {})) : (personas[dia] = personas[dia] || {});
+    const x = o[n] = o[n] || [0, 0]; x[0] += min || 0; x[1]++;
+  };
   // 😴 SUEÑO: eventos "Dormir" / "Sueño" (o las palabras de data.suenoClaves). No son hábitos: se guardan aparte,
   // en el día en que te despertás. data.sueno['AAAA-MM-DD'] = {min, ini, fin, src:'cal'|'manual'}; años anteriores en data.suenoHist['AAAA-MM'] = {min, noches}
   const clavesSueno = (Array.isArray(insc.suenoClaves) && insc.suenoClaves.length ? insc.suenoClaves : ['dormi', 'sueno', 'sleep']).map(x => norm(x).trim()).filter(x => x.length >= 3);
@@ -238,6 +278,13 @@ async function sincronizar(inscId, url) {
     if (!ev.inicio || !ev.titulo || ev.estado === 'CANCELLED') continue;
     const t = norm(ev.titulo);
     const min = duracionMin(ev, tz);
+    if (!clavesSueno.some(k => t.includes(k))) {
+      const pers = personasDeEvento(ev, yo, calNombre);
+      if (pers.length) for (const oc of ocurrencias(ev, desdeHist, hoy, tz, ev.rrule ? modificadas[ev.uid] : null)) {
+        if (oc.ms > ahora) continue;
+        pers.forEach(n => sumarPersona(oc.dia, n, min, norm(n) + '@' + oc.dia + '@' + (oc.hora || ev.uid)));
+      }
+    }
     if (clavesSueno.some(k => t.includes(k))) {
       if (min) for (const oc of ocurrencias(ev, desdeHist, hoy, tz, ev.rrule ? modificadas[ev.uid] : null)) {
         const finMs = oc.ms + min * 60000;
@@ -285,6 +332,7 @@ async function sincronizar(inscId, url) {
   if (areaSes) {
     try {
       for (const x of await sesionesDe(insc)) {
+        if (x.persona && x.dia <= hoy && x.dia >= desdeHist) sumarPersona(x.dia, x.persona, x.min, norm(x.persona) + '@' + x.dia + '@' + (x.hora || x.id));
         if (x.dia > hoy || x.dia < desdeHist) continue;
         if (ignorar[x.dia + '|' + areaSes] || ignorarEv['ses' + x.id + '@' + x.dia]) continue;
         sesionesN++;
@@ -343,10 +391,14 @@ async function sincronizar(inscId, url) {
     sueno[d] = { min: Math.round(min / 60000), ini: diaYHora(tramos[0][0]).hora, fin: diaYHora(Math.max(...tramos.map(x => x[1]))).hora, src: 'cal' };
   });
   Object.values(suenoHist).forEach(o => { o.noches = Object.keys(o.dias).length; delete o.dias; });
-  const nueva = { ...fresca, habTrack: ht, habDet: det, calMarcas: { ...(fresca.calMarcas || {}), ...calMarcas }, calHist, sueno, suenoHist, calSync, calConectado: !!url };
+  Object.entries(det).forEach(([d, o]) => Object.values(o || {}).forEach(l => (l || []).forEach(x => {
+    if (x.src === 'cal' || d > hoy || d < desdeHist) return;
+    personasDeTitulo(x.t).forEach(n => sumarPersona(d, n, +x.min || 0, norm(n) + '@' + d + '@' + x.id));
+  })));
+  const nueva = { ...fresca, personas, personasHist, habTrack: ht, habDet: det, calMarcas: { ...(fresca.calMarcas || {}), ...calMarcas }, calHist, sueno, suenoHist, calSync, calConectado: !!url };
   await sb(`inscripciones?id=eq.${encodeURIComponent(inscId)}`, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ data: nueva }) });
   return {
-    habTrack: nueva.habTrack, habDet: nueva.habDet, calMarcas: nueva.calMarcas, calHist, sueno, suenoHist, calSync,
+    habTrack: nueva.habTrack, habDet: nueva.habDet, calMarcas: nueva.calMarcas, calHist, sueno, suenoHist, personas, personasHist, calSync,
     detectados: detectados.sort((a, b) => b.dia.localeCompare(a.dia)).slice(0, 40),
     sinCoincidir: [...sinCoincidir].sort((a, b) => b[1].localeCompare(a[1])).slice(0, 15).map(([titulo, dia]) => ({ titulo: titulo.slice(0, 80), dia })),
     claves,
@@ -422,4 +474,4 @@ module.exports = async function handler(req, res) {
 };
 
 // funciones compartidas con /api/telegram (mismas áreas, palabras clave y fechas)
-module.exports.util = { sb, fila, norm, raices, areasDe, clavesDe, sumar, hoyEn, validar, sincronizar, TZ_DEF };
+module.exports.util = { personasDeTitulo, sb, fila, norm, raices, areasDe, clavesDe, sumar, hoyEn, validar, sincronizar, TZ_DEF };
