@@ -1,0 +1,285 @@
+// /api/cal-sync — Portal del programa ↔ Google Calendar
+// Lee el calendario del participante (dirección secreta iCal) y marca solos los hábitos
+// del día cuando encuentra un evento que coincide con las palabras clave de cada área.
+//
+// Variables de entorno en Vercel (ya existen): SUPABASE_SERVICE_KEY, CRON_SECRET
+// Tabla privada: calendario_conexiones (ver 4_BASE_DE_DATOS/62_calendario_conexiones.sql)
+//
+// POST /api/cal-sync  body: { accion, email, code, inscId, url? }
+//   accion = 'conectar'    guarda la dirección y sincroniza
+//          = 'sync'        sincroniza (lo llama el portal al abrir y el botón 🔄)
+//          = 'desconectar' borra la dirección
+// GET (cron diario de Vercel) → sincroniza todas las conexiones.
+//
+// Qué marca: eventos que ya pasaron en el último año (365 días, aunque sean de antes del inicio del programa),
+// cuyo título contiene alguna palabra clave del área (data.calClaves[area], o si no hay,
+// las palabras del hábito elegido). Si el participante desmarca algo que vino del calendario,
+// queda en data.calIgnorar y no se vuelve a marcar.
+
+const SUPABASE_URL = process.env.SUPABASE_URL || 'https://vffmnyjjawvvctcqzkvj.supabase.co';
+const KEY = process.env.SUPABASE_SERVICE_KEY || '';
+const AREAS = ['espiritual', 'mental', 'fisica', 'social'];
+const TZ_DEF = 'America/Sao_Paulo';
+const DIAS_ATRAS = 365;
+const HOSTS_OK = /^(calendar\.google\.com|outlook\.live\.com|outlook\.office365\.com|outlook\.office\.com|p\d+-caldav\.icloud\.com)$/i;
+
+const H = () => ({ apikey: KEY, Authorization: 'Bearer ' + KEY, 'Content-Type': 'application/json' });
+async function sb(path, opt = {}) {
+  const r = await fetch(SUPABASE_URL + '/rest/v1/' + path, { ...opt, headers: { ...H(), ...(opt.headers || {}) } });
+  const t = await r.text();
+  if (!r.ok) throw new Error(path.split('?')[0] + ': ' + r.status + ' ' + t.slice(0, 200));
+  return t ? JSON.parse(t) : null;
+}
+const fila = async (tabla, id) => ((await sb(`${tabla}?id=eq.${encodeURIComponent(id)}&select=id,data`)) || [])[0] || null;
+
+// ── utilidades de fecha (todo en días 'AAAA-MM-DD') ──
+const dUTC = s => new Date(s + 'T00:00:00Z');
+const dStr = d => d.toISOString().slice(0, 10);
+const sumar = (s, n) => { const d = dUTC(s); d.setUTCDate(d.getUTCDate() + n); return dStr(d); };
+const hoyEn = tz => new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+function fechaLocal(valor, params, tz) {
+  // valor: 20261120 | 20261120T080000 | 20261120T110000Z
+  const m = String(valor).match(/^(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})(\d{2})(Z)?)?/);
+  if (!m) return null;
+  const dia = `${m[1]}-${m[2]}-${m[3]}`;
+  if (!m[4]) return { dia, ms: Date.parse(dia + 'T00:00:00Z'), todoElDia: true };
+  if (m[7]) { // UTC → día en la zona del calendario
+    const ms = Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +m[6]);
+    const p = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date(ms)).map(x => [x.type, x.value]));
+    return { dia: `${p.year}-${p.month}-${p.day}`, hora: `${p.hour}:${p.minute}`, ms };
+  }
+  // hora local (con TZID o flotante): el día ya es el correcto; la hora la aproximamos en UTC-3
+  return { dia, hora: `${m[4]}:${m[5]}`, ms: Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4] + 3, +m[5], +m[6]) };
+}
+
+// ── lectura del .ics ──
+function parsearIcs(txt) {
+  const lineas = txt.replace(/\r\n[ \t]/g, '').replace(/\n[ \t]/g, '').split(/\r?\n/);
+  const tzCal = (lineas.find(l => l.startsWith('X-WR-TIMEZONE:')) || '').slice(14).trim() || TZ_DEF;
+  const evs = []; let ev = null;
+  for (const l of lineas) {
+    if (l === 'BEGIN:VEVENT') { ev = { exdate: [] }; continue; }
+    if (l === 'END:VEVENT') { if (ev) evs.push(ev); ev = null; continue; }
+    if (!ev) continue;
+    const i = l.indexOf(':'); if (i < 0) continue;
+    const izq = l.slice(0, i), val = l.slice(i + 1);
+    const [nombre, ...ps] = izq.split(';');
+    const params = Object.fromEntries(ps.map(p => p.split('=')));
+    if (nombre === 'SUMMARY') ev.titulo = val.replace(/\\,/g, ',').replace(/\\;/g, ';').replace(/\\n/gi, ' ').replace(/\\\\/g, '\\');
+    else if (nombre === 'DTSTART') ev.inicio = { val, params };
+    else if (nombre === 'DTEND') ev.fin = { val, params };
+    else if (nombre === 'DURATION') ev.duracion = val;
+    else if (nombre === 'RRULE') ev.rrule = Object.fromEntries(val.split(';').map(p => p.split('=')));
+    else if (nombre === 'EXDATE') val.split(',').forEach(v => ev.exdate.push({ val: v, params }));
+    else if (nombre === 'RECURRENCE-ID') ev.recId = { val, params };
+    else if (nombre === 'UID') ev.uid = val;
+    else if (nombre === 'STATUS') ev.estado = val;
+  }
+  return { tzCal, evs };
+}
+
+const DOW = ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA'];
+// Devuelve las fechas (días) de un evento entre desde y hasta, expandiendo repeticiones simples
+function ocurrencias(ev, desde, hasta, tz, excluir) {
+  const ini = fechaLocal(ev.inicio.val, ev.inicio.params, tz); if (!ini) return [];
+  const fuera = new Set([...(ev.exdate || []).map(x => fechaLocal(x.val, x.params, tz)?.dia), ...(excluir || [])]);
+  const r = ev.rrule;
+  if (!r) return ini.dia >= desde && ini.dia <= hasta ? [{ dia: ini.dia, ms: ini.ms, hora: ini.hora }] : [];
+  const freq = r.FREQ, intv = Math.max(1, parseInt(r.INTERVAL || '1', 10));
+  const until = r.UNTIL ? fechaLocal(r.UNTIL, {}, tz)?.dia : null;
+  const count = r.COUNT ? parseInt(r.COUNT, 10) : null;
+  const byday = r.BYDAY ? r.BYDAY.split(',').map(x => x.replace(/^[+-]?\d+/, '')) : null;
+  if (!['DAILY', 'WEEKLY', 'MONTHLY', 'YEARLY'].includes(freq)) return [];
+  const iniD = dUTC(ini.dia), out = [];
+  const lunesDe = d => { const x = new Date(d); x.setUTCDate(x.getUTCDate() - ((x.getUTCDay() + 6) % 7)); return x; };
+  let n = 0;
+  for (let s = ini.dia, guard = 0; s <= hasta && guard < 4000; s = sumar(s, 1), guard++) {
+    if (until && s > until) break;
+    const d = dUTC(s);
+    let ok = false;
+    if (freq === 'DAILY') ok = Math.round((d - iniD) / 864e5) % intv === 0 && (!byday || byday.includes(DOW[d.getUTCDay()]));
+    else if (freq === 'WEEKLY') {
+      const sem = Math.round((lunesDe(d) - lunesDe(iniD)) / (7 * 864e5));
+      ok = sem % intv === 0 && (byday ? byday.includes(DOW[d.getUTCDay()]) : d.getUTCDay() === iniD.getUTCDay());
+    } else if (freq === 'MONTHLY') {
+      const meses = (d.getUTCFullYear() - iniD.getUTCFullYear()) * 12 + d.getUTCMonth() - iniD.getUTCMonth();
+      ok = meses % intv === 0 && d.getUTCDate() === iniD.getUTCDate() && !byday;
+    } else if (freq === 'YEARLY') ok = d.getUTCMonth() === iniD.getUTCMonth() && d.getUTCDate() === iniD.getUTCDate();
+    if (!ok) continue;
+    n++;
+    if (count && n > count) break;
+    if (s >= desde && !fuera.has(s)) out.push({ dia: s, ms: ini.ms + (d - iniD), hora: ini.hora });
+  }
+  return out;
+}
+
+// minutos que duró el evento (null si es de todo el día o no tiene fin)
+function duracionMin(ev, tz) {
+  const ini = fechaLocal(ev.inicio.val, ev.inicio.params, tz);
+  if (!ini || ini.todoElDia) return null;
+  if (ev.fin) { const f = fechaLocal(ev.fin.val, ev.fin.params, tz); if (f && f.ms > ini.ms) return Math.min(24 * 60, Math.round((f.ms - ini.ms) / 60000)); }
+  const m = String(ev.duracion || '').match(/^P(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?)?/);
+  if (m && (m[1] || m[2] || m[3])) return Math.min(24 * 60, (+m[1] || 0) * 1440 + (+m[2] || 0) * 60 + (+m[3] || 0));
+  return null;
+}
+
+const norm = s => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+const VACIAS = new Set(['para', 'con', 'una', 'uno', 'los', 'las', 'del', 'por', 'que', 'cada', 'dia', 'dias', 'minutos', 'min', 'hacer', 'mis', 'tus', 'sus', 'mas', 'menos', 'veces', 'semana', 'antes', 'despues', 'sin', 'todo', 'todos', 'diario', 'diaria']);
+function clavesDe(insc) {
+  const out = {};
+  AREAS.forEach(a => {
+    const manual = (insc.calClaves && insc.calClaves[a]) || null;
+    let lista = Array.isArray(manual) ? manual : typeof manual === 'string' ? manual.split(',') : null;
+    if (!lista || !lista.filter(x => x.trim()).length) {
+      const h = insc.habitosElegidos && insc.habitosElegidos[a];
+      // raíz de cada palabra del hábito: "meditar" → "medit" (encuentra meditación, meditando…)
+      lista = norm(h && (h.nom || h.nombre)).split(/[^a-z0-9ñ]+/).filter(w => w.length >= 4 && !VACIAS.has(w)).map(w => w.slice(0, 5));
+    }
+    out[a] = [...new Set(lista.map(x => norm(x).trim()).filter(x => x.length >= 3))];
+  });
+  return out;
+}
+
+async function sincronizar(inscId, url) {
+  const row = await fila('inscripciones', inscId);
+  if (!row) throw new Error('No existe la inscripción');
+  const insc = row.data || {};
+  const r = await fetch(url, { headers: { 'User-Agent': 'portal-programa-cal-sync' }, signal: AbortSignal.timeout(8000) });
+  if (!r.ok) throw new Error(r.status === 404 ? 'El calendario no existe o la dirección cambió. Volvé a pegarla.' : 'El calendario respondió ' + r.status);
+  const txt = await r.text();
+  if (!txt.includes('BEGIN:VCALENDAR')) throw new Error('Esa dirección no es un calendario (.ics).');
+  const { tzCal, evs } = parsearIcs(txt);
+  const tz = (() => { try { new Intl.DateTimeFormat('en', { timeZone: tzCal }); return tzCal; } catch { return TZ_DEF; } })();
+  const hoy = hoyEn(tz), ahora = Date.now();
+  let desde = sumar(hoy, -DIAS_ATRAS);
+
+  // repeticiones modificadas: la ocurrencia original se saca de la serie
+  const modificadas = {};
+  evs.filter(e => e.recId && e.uid).forEach(e => { const d = fechaLocal(e.recId.val, e.recId.params, tz)?.dia; if (d) (modificadas[e.uid] = modificadas[e.uid] || []).push(d); });
+
+  const claves = clavesDe(insc);
+  const ignorar = insc.calIgnorar || {};
+  const ignorarEv = insc.calIgnorarEv || {}; // actividades sueltas que el participante borró del detalle
+  const habTrack = insc.habTrack || {};
+  const calMarcas = insc.calMarcas || {};
+  let nuevos = 0; const detectados = [], sinCoincidir = new Map();
+  const calDet = {}; // calDet[día][área] = [{t, min, h, src:'cal', id}]: qué actividad fue y cuánto duró
+  for (const ev of evs) {
+    if (!ev.inicio || !ev.titulo || ev.estado === 'CANCELLED') continue;
+    const t = norm(ev.titulo);
+    const areas = AREAS.filter(a => claves[a].some(k => t.includes(k)));
+    const min = duracionMin(ev, tz);
+    for (const oc of ocurrencias(ev, desde, hoy, tz, ev.rrule ? modificadas[ev.uid] : null)) {
+      if (oc.ms > ahora) continue; // solo lo que ya pasó
+      if (!areas.length) { if (oc.dia >= sumar(hoy, -7)) sinCoincidir.set(ev.titulo, oc.dia); continue; }
+      for (const a of areas) {
+        if (ignorar[oc.dia + '|' + a]) continue;
+        habTrack[oc.dia] = habTrack[oc.dia] || {};
+        calMarcas[oc.dia] = calMarcas[oc.dia] || {};
+        if (!habTrack[oc.dia][a]) { habTrack[oc.dia][a] = true; nuevos++; }
+        calMarcas[oc.dia][a] = ev.titulo.slice(0, 80);
+        const idEv = (ev.uid || ev.titulo) + '@' + oc.dia;
+        if (!ignorarEv[idEv]) {
+          calDet[oc.dia] = calDet[oc.dia] || {};
+          (calDet[oc.dia][a] = calDet[oc.dia][a] || []).push({ t: ev.titulo.trim().slice(0, 80), min, h: oc.hora || null, src: 'cal', id: idEv });
+        }
+        detectados.push({ dia: oc.dia, area: a, titulo: ev.titulo.slice(0, 80), min, hora: oc.hora || null });
+      }
+    }
+  }
+  const calSync = { cuando: new Date().toISOString(), nuevos, detectados: detectados.length, desde, hasta: hoy };
+  // se vuelve a leer justo antes de guardar, para no pisar lo que el portal haya guardado mientras tanto
+  const fresca = (await fila('inscripciones', inscId))?.data || insc;
+  const ign = fresca.calIgnorar || {};
+  const ht = fresca.habTrack || {};
+  Object.entries(habTrack).forEach(([d, o]) => Object.entries(o || {}).forEach(([a, v]) => {
+    if (v && calMarcas[d] && calMarcas[d][a] && !ign[d + '|' + a]) { ht[d] = ht[d] || {}; ht[d][a] = true; }
+  }));
+  // detalle: en los días leídos, lo que vino del calendario se reemplaza; lo cargado a mano se conserva
+  const det = fresca.habDet || {};
+  for (let d = desde; d <= hoy; d = sumar(d, 1)) {
+    AREAS.forEach(a => {
+      const manual = ((det[d] || {})[a] || []).filter(x => x.src !== 'cal');
+      const cal = ign[d + '|' + a] ? [] : ((calDet[d] || {})[a] || []);
+      const todo = [...cal, ...manual];
+      if (todo.length) { det[d] = det[d] || {}; det[d][a] = todo; }
+      else if (det[d]) delete det[d][a];
+    });
+    if (det[d] && !Object.keys(det[d]).length) delete det[d];
+  }
+  const nueva = { ...fresca, habTrack: ht, habDet: det, calMarcas: { ...(fresca.calMarcas || {}), ...calMarcas }, calSync, calConectado: true };
+  await sb(`inscripciones?id=eq.${encodeURIComponent(inscId)}`, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ data: nueva }) });
+  return {
+    habTrack: nueva.habTrack, habDet: nueva.habDet, calMarcas: nueva.calMarcas, calSync,
+    detectados: detectados.sort((a, b) => b.dia.localeCompare(a.dia)).slice(0, 40),
+    sinCoincidir: [...sinCoincidir].sort((a, b) => b[1].localeCompare(a[1])).slice(0, 15).map(([titulo, dia]) => ({ titulo: titulo.slice(0, 80), dia })),
+    claves
+  };
+}
+
+async function validar(email, code, inscId) {
+  const row = await fila('inscripciones', inscId);
+  if (!row) return null;
+  const insc = row.data || {};
+  if (String(insc.code || '').trim().toUpperCase() !== String(code || '').trim().toUpperCase().replace(/\s/g, '')) return null;
+  const ser = await fila('seres', insc.serId);
+  if (!ser || String(ser.data?.email || '').trim().toLowerCase() !== String(email || '').trim().toLowerCase()) return null;
+  return row;
+}
+
+function limpiarUrl(u) {
+  let s = String(u || '').trim().replace(/^webcals?:\/\//i, 'https://');
+  let url; try { url = new URL(s); } catch { return null; }
+  if (url.protocol !== 'https:' || !HOSTS_OK.test(url.hostname)) return null;
+  return url.toString();
+}
+
+module.exports = async function handler(req, res) {
+  res.setHeader('Content-Type', 'application/json');
+  res.setHeader('Cache-Control', 'no-store');
+  if (!KEY) return res.status(500).json({ ok: false, error: 'Falta SUPABASE_SERVICE_KEY en Vercel.' });
+
+  // Cron diario: todas las conexiones
+  const auth = req.headers.authorization || '';
+  const cron = !!req.headers['x-vercel-cron'] || !!(process.env.CRON_SECRET && auth === 'Bearer ' + process.env.CRON_SECRET);
+  if (req.method === 'GET') {
+    if (!cron) return res.status(401).json({ ok: false });
+    const conexiones = (await sb('calendario_conexiones?select=id,data')) || [];
+    const resultado = [];
+    for (const c of conexiones) {
+      try { const r = await sincronizar(c.id, c.data.url); resultado.push({ id: c.id, nuevos: r.calSync.nuevos }); }
+      catch (e) { resultado.push({ id: c.id, error: e.message }); }
+    }
+    return res.status(200).json({ ok: true, resultado });
+  }
+  if (req.method !== 'POST') return res.status(405).json({ ok: false, error: 'Usá POST' });
+
+  const { accion, email, code, inscId, url } = req.body || {};
+  if (!email || !code || !inscId) return res.status(400).json({ ok: false, error: 'Faltan datos.' });
+  try {
+    if (!(await validar(email, code, inscId))) return res.status(401).json({ ok: false, error: 'Sesión no válida. Volvé a entrar al portal.' });
+    const guardar = data => sb('calendario_conexiones?on_conflict=id', { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates,return=minimal' }, body: JSON.stringify([{ id: inscId, data, updated_at: new Date().toISOString() }]) });
+
+    if (accion === 'desconectar') {
+      await sb(`calendario_conexiones?id=eq.${encodeURIComponent(inscId)}`, { method: 'DELETE' });
+      const row = await fila('inscripciones', inscId);
+      await sb(`inscripciones?id=eq.${encodeURIComponent(inscId)}`, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ data: { ...(row.data || {}), calConectado: false } }) });
+      return res.status(200).json({ ok: true });
+    }
+    if (accion === 'conectar') {
+      const limpia = limpiarUrl(url);
+      if (!limpia) return res.status(400).json({ ok: false, error: 'Pegá la "Dirección secreta en formato iCal" de Google Calendar (empieza con https://calendar.google.com/…).' });
+      const r = await sincronizar(inscId, limpia); // si la dirección no anda, tira error y no se guarda
+      await guardar({ url: limpia, conectado: new Date().toISOString(), ultima_sync: r.calSync.cuando });
+      return res.status(200).json({ ok: true, ...r });
+    }
+    // sync
+    const con = await fila('calendario_conexiones', inscId);
+    if (!con || !con.data?.url) return res.status(200).json({ ok: true, conectado: false });
+    const r = await sincronizar(inscId, con.data.url);
+    await guardar({ ...con.data, ultima_sync: r.calSync.cuando, ultimo_error: '' });
+    return res.status(200).json({ ok: true, conectado: true, ...r });
+  } catch (e) {
+    return res.status(500).json({ ok: false, error: e.message });
+  }
+};
