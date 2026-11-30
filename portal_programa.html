@@ -2214,6 +2214,8 @@ function gcalAplicar(j){
   if(j.calHist)curInsc.calHist=j.calHist;
   if(j.sueno){const loc=curInsc.sueno||{},nu={...j.sueno};Object.entries(loc).forEach(([d,x])=>{if(x&&x.src==='manual'&&!nu[d])nu[d]=x;});curInsc.sueno=nu;}
   if(j.suenoHist)curInsc.suenoHist=j.suenoHist;
+  if(j.personas)curInsc.personas=j.personas;
+  if(j.personasHist)curInsc.personasHist=j.personasHist;
   curInsc.calSync=j.calSync;curInsc.calConectado=true;
   habAutoMarcar(false);
   const idx=allInscList.findIndex(i=>i.id===curInsc.id);
@@ -2952,6 +2954,7 @@ function tgAplicarLog(srv){
     else if(op.c==='sueno'){curInsc.sueno=curInsc.sueno||{};curInsc.sueno[op.d]=op.v;}
     else if(op.c==='animo'){curInsc.animo=curInsc.animo||{};(curInsc.animo[op.d]=curInsc.animo[op.d]||{})[op.k]=op.v;}
     else if(op.c==='diario'){curInsc.diario=curInsc.diario||{};curInsc.diario[op.d]=op.v;}
+    else if(op.c==='perSem'){curInsc.personasSemana=curInsc.personasSemana||{};curInsc.personasSemana[op.k]=op.v;}
     else if(op.c==='reg'){curInsc.registro=curInsc.registro||{};const l=curInsc.registro[op.d]=curInsc.registro[op.d]||[];if(!l.some(x=>x.id===op.v.id))l.push(op.v);}
   }));
   if(log.length)curInsc.tgVisto=Math.max(visto,...log.map(e=>e.ts));
@@ -2963,6 +2966,61 @@ async function tgTraerCambios(){
   try{const {data}=await _sb.from('inscripciones').select('data').eq('id',curInsc.id).single();if(data&&tgAplicarLog(data.data)){gcalRefrescarVista();toast('📲 Se sumó lo que anotaste en Telegram');}}catch(e){}
 }
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')tgTraerCambios();});
+
+// ══════════════════════════════════════════════════════════════════════════════
+// 👥 MIS 5 PERSONAS DE LA SEMANA: las escribe el participante (domingo, cierre de semana; también por Telegram)
+// curInsc.personasSemana['lunes AAAA-MM-DD'] = {lista:[...], fecha, src} · ayuda: curInsc.personas (lo que detecta el calendario)
+// ══════════════════════════════════════════════════════════════════════════════
+var _perVer=8;
+function perLunes(ds){const d=new Date(ds+'T12:00:00');d.setDate(d.getDate()-((d.getDay()+6)%7));return d.toISOString().slice(0,10);}
+function perSumarDias(ds,n){const d=new Date(ds+'T12:00:00');d.setDate(d.getDate()+n);return d.toISOString().slice(0,10);}
+// la semana que se está cerrando: el lunes todavía se completa la anterior
+function perSemanaActual(){const h=today(),dow=new Date(h+'T12:00:00').getDay();return dow===1&&!((curInsc.personasSemana||{})[perLunes(perSumarDias(h,-1))])?perLunes(perSumarDias(h,-1)):perLunes(h);}
+function perCalendario(desde,hasta,n){
+  const m=new Map();
+  Object.entries(curInsc.personas||{}).forEach(([d,o])=>{if(d<desde||d>hasta)return;Object.entries(o||{}).forEach(([p,v])=>{const k=p.toLowerCase();const x=m.get(k)||{p,min:0,v:0};x.min+=(v&&v[0])||0;x.v+=(v&&v[1])||0;m.set(k,x);});});
+  return [...m.values()].sort((a,b)=>b.min-a.min||b.v-a.v).slice(0,n||5);
+}
+function perGuardar(semana){
+  const t=(document.getElementById('perIn')?.value||'').trim();
+  const lista=t.split(/\s*(?:,|;|\n|\sy\s|·|\/)\s*/i).map(x=>x.trim()).filter(Boolean).map(x=>x.charAt(0).toUpperCase()+x.slice(1)).slice(0,10);
+  curInsc.personasSemana=curInsc.personasSemana||{};
+  if(lista.length)curInsc.personasSemana[semana]={lista,fecha:today(),src:'portal'};else delete curInsc.personasSemana[semana];
+  saveProgress();perPintar();toast(lista.length?'👥 Guardado':'Borrado');
+}
+function perUsarAyuda(semana){
+  const ay=perCalendario(semana,perSumarDias(semana,6),5).map(x=>x.p);
+  const inp=document.getElementById('perIn');if(inp){inp.value=ay.join(', ');inp.focus();}
+}
+function perPintar(){const el=document.getElementById('perBox');if(el)el.innerHTML=personasHTML(true);}
+function personasHTML(soloInterior){
+  const PS=curInsc.personasSemana||{};
+  const sem=perSemanaActual(),fin=perSumarDias(sem,6),ya=PS[sem];
+  const ayuda=perCalendario(sem,fin,6);
+  const semanas=Object.keys(PS).filter(k=>PS[k]&&(PS[k].lista||[]).length).sort().reverse();
+  // quién se repite más (últimas 12 semanas anotadas)
+  const cuenta=new Map();semanas.slice(0,12).forEach(k=>PS[k].lista.forEach(p=>{const n=p.toLowerCase();const x=cuenta.get(n)||{p,n:0};x.n++;cuenta.set(n,x);}));
+  const top=[...cuenta.values()].sort((a,b)=>b.n-a.n).slice(0,10);
+  const chip=(t,extra)=>`<span style="display:inline-block;padding:3px 10px;border-radius:14px;background:var(--card);border:1px solid var(--border);font-size:12px;margin:0 4px 4px 0">${hdEsc(t)}${extra||''}</span>`;
+  const ayudaCal=perCalendario(lastNDays(21)[0],today(),5);
+  const interior=`
+    <div style="display:flex;justify-content:space-between;align-items:baseline;gap:6px;flex-wrap:wrap;margin-bottom:4px">
+      <div style="font-size:14px;font-weight:800;color:var(--gl)">👥 Mis 5 personas</div>
+      <div style="font-size:11px;color:var(--muted)">Semana ${fmtDate(sem)} → ${fmtDate(fin)}</div></div>
+    <div style="font-size:12px;color:var(--muted);margin-bottom:8px">¿Cuáles fueron las 5 personas con las que más tiempo pasaste esta semana? Se cierra el domingo (también respondiendo al bot: <i>personas: …</i>).</div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap">
+      <input id="perIn" value="${hdEsc(ya?ya.lista.join(', '):'')}" placeholder="Pedro, Ana, María, Lucía, Sofi" onkeydown="if(event.key==='Enter')perGuardar('${sem}')" style="flex:1;min-width:200px;padding:8px 10px;border-radius:9px;border:1px solid var(--border);background:var(--card);color:var(--text);font-size:12.5px">
+      <button onclick="perGuardar('${sem}')" style="padding:8px 14px;border-radius:9px;border:none;background:var(--gold);color:#111;font-weight:800;font-size:12px;cursor:pointer">${ya?'Actualizar':'Guardar'}</button></div>
+    ${ayuda.length?`<div style="font-size:11.5px;color:var(--muted);margin-top:6px">📅 Según tu calendario esta semana: ${ayuda.map(x=>hdEsc(x.p)+(x.min?' '+fmtMin(x.min):'')).join(' · ')} ${ya?'':`<a href="#" onclick="perUsarAyuda('${sem}');return false" style="color:var(--gl)">usar</a>`}</div>`:''}
+    ${top.length?`<div style="font-size:12px;font-weight:700;margin:12px 0 4px">Quién se repite más <span style="font-weight:400;color:var(--muted)">(${Math.min(12,semanas.length)} semana${Math.min(12,semanas.length)===1?'':'s'})</span></div><div>${top.map(x=>chip(x.p,x.n>1?` <span style="color:var(--gl);font-weight:700">×${x.n}</span>`:'')).join('')}</div>`:''}
+    ${semanas.length?`<div style="font-size:12px;font-weight:700;margin:10px 0 4px">Semana a semana</div>
+      ${semanas.slice(0,_perVer).map(k=>`<div style="padding:5px 0;border-bottom:1px solid var(--border);font-size:12.5px"><span style="color:var(--muted);font-size:11px;min-width:92px;display:inline-block">${fmtDate(k)} → ${fmtDate(perSumarDias(k,6))}</span> ${PS[k].lista.map(hdEsc).join(' · ')}</div>`).join('')}
+      ${semanas.length>_perVer?`<button onclick="_perVer+=8;perPintar()" style="margin-top:6px;padding:5px 12px;border-radius:8px;border:1px solid var(--border);background:transparent;color:var(--muted);font-size:11.5px;cursor:pointer">Ver más (${semanas.length-_perVer})</button>`:''}`
+      :'<div style="font-size:12px;color:var(--muted);margin-top:10px">Todavía no anotaste ninguna semana.</div>'}
+    ${ayudaCal.length?`<div style="font-size:11px;color:var(--muted);margin-top:10px">📅 Calendario, últimos 21 días: ${ayudaCal.map(x=>hdEsc(x.p)+' '+(x.min?fmtMin(x.min):x.v+'×')).join(' · ')}</div>`:''}`;
+  if(soloInterior)return interior;
+  return `<div id="perBox" style="background:var(--card2);border:1px solid var(--border);border-radius:12px;padding:14px;margin-bottom:14px">${interior}</div>`;
+}
 
 // ── Áreas: las 4 base + las extra del programa (curProg.areasExtra, se definen en el admin → Programas) ──
 const AREAS_BASE=[['espiritual','🌀','Espiritual','#8B5CF6'],['mental','🧠','Mental','#3B82F6'],['fisica','💪','Física','#10B981'],['social','🤝','Social','#EAB308']];
@@ -3203,6 +3261,7 @@ function renderResumen(){
     ${hdTiempoHTML()}
     ${suenoHTML()}
     ${anCrucesHTML()}
+    ${personasHTML()}
     ${regResumenHTML()}
     ${buildHabProgCardsHTML(true)}
     <div style="font-size:10px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:1px;margin-bottom:12px;margin-top:18px">Estadísticas — últimos 90 días</div>
