@@ -19,7 +19,7 @@
   --gold:#C9A84C;--gl:#E8C96A;--gd:#8B6914;
   --text:#EDE5C8;--muted:#7A7260;--green:#3DAA6A;--red:#E05555;
   --prog:#C9A84C;
-  --esp:#C77DFF;--men:#60A5FA;--fis:#4ADE80;--soc:#FBBF24;
+  --esp:#C77DFF;--men:#60A5FA;--fis:#4ADE80;--soc:#FACC15;
   --blur:blur(18px);
 }
 *{margin:0;padding:0;box-sizing:border-box;}
@@ -768,7 +768,7 @@ function launchApp(ser,insc,prog){
   // 📅 si tiene el calendario conectado, trae lo nuevo al entrar
   _gc={cargando:false,error:'',info:null};
   _tg={estado:null,cargando:false,link:'',error:''};
-  if(curInsc.calConectado)setTimeout(()=>gcalSincronizar(true),800);
+  setTimeout(()=>gcalSincronizar(true),800); // calendario (si está conectado) + sesiones del sistema
   // Onboarding primer ingreso
   if(!progreso._onboardingDone){
     const nombre=(ser.nombre||'').split(' ')[0];
@@ -892,8 +892,8 @@ function makeSpiralSVG(col,pct,sz=72){
 }
 
 function buildHabProgCardsHTML(detailed=false){
-  const AC_H={espiritual:'#8B5CF6',mental:'#3B82F6',fisica:'#10B981',social:'#F59E0B'};
-  const AI_H={espiritual:'🌀',mental:'🧠',fisica:'💪',social:'🤝'};
+  const AC_H=areasMapas().AC;
+  const AI_H=areasMapas().AI;
   const AL_H={espiritual:'Espiritual',mental:'Mental',fisica:'Física',social:'Social'};
   const habElegidos=curInsc.habitosElegidos||{};
   const habTrack=curInsc.habTrack||{};
@@ -902,9 +902,11 @@ function buildHabProgCardsHTML(detailed=false){
   const todayStr=today();
   const progDates=[];
   for(let i=0;i<progDias;i++){const d=new Date(startD);d.setDate(d.getDate()+i);const ds=d.toISOString().slice(0,10);if(ds<=todayStr)progDates.push(ds);else break;}
-  const cards=['espiritual','mental','fisica','social'].filter(k=>habElegidos[k]&&(habElegidos[k].nom||habElegidos[k].nombre||habElegidos[k])).map(k=>{
-    const nom=habElegidos[k].nom||habElegidos[k].nombre||habElegidos[k]||'';
+  const _pdAll=progDates;
+  const cards=areasMapas().AK.filter(k=>!AK4.includes(k)||(habElegidos[k]&&(habElegidos[k].nom||habElegidos[k].nombre||habElegidos[k]))).map(k=>{
+    const nom=habElegidos[k]?(habElegidos[k].nom||habElegidos[k].nombre||habElegidos[k]||''):areaHabNombre(k);
     const cH=AC_H[k];
+    const progDates=_pdAll.filter(ds=>areaCuenta(k,ds)); // un área nueva cuenta desde que se creó
     const doneArr=progDates.map(ds=>!!(habTrack[ds]&&habTrack[ds][k]));
     const doneDays=doneArr.filter(Boolean).length;
     const totalDays=progDates.length;
@@ -969,11 +971,12 @@ function _renderGeneral(){
 
   // Active days & adherence (last 90 days)
   const habTrack=curInsc.habTrack||{};
-  const AK=['espiritual','mental','fisica','social'];
+  const AK=areasMapas().AK;
   const days90=lastNDays(90);
   const activeDays=days90.filter(ds=>AK.some(k=>habTrack[ds]&&habTrack[ds][k])).length;
   let totalDone=0;days90.forEach(ds=>{AK.forEach(k=>{if(habTrack[ds]&&habTrack[ds][k])totalDone++;});});
-  const adherencia=Math.round(totalDone/(90*4)*100);
+  const _pos90=days90.reduce((s,ds)=>s+AK.filter(k=>areaCuenta(k,ds)).length,0);
+  const adherencia=_pos90?Math.round(totalDone/_pos90*100):0;
 
   const spiral=makeSpiralSVG(col,pct);
 
@@ -1084,8 +1087,8 @@ function _renderGeneral(){
   // Checklist del día
   const todayStr=today();
   const ht=curInsc.habTrack||{};
-  const habElegidos4=curInsc.habitosElegidos&&AK.every(k=>curInsc.habitosElegidos[k]&&(curInsc.habitosElegidos[k].nom||curInsc.habitosElegidos[k].nombre));
-  const habitoHoy=habElegidos4&&AK.every(k=>ht[todayStr]&&ht[todayStr][k]);
+  const habElegidos4=curInsc.habitosElegidos&&AK4.every(k=>curInsc.habitosElegidos[k]&&(curInsc.habitosElegidos[k].nom||curInsc.habitosElegidos[k].nombre));
+  const habitoHoy=habElegidos4&&AK.filter(k=>areaCuenta(k,todayStr)).every(k=>ht[todayStr]&&ht[todayStr][k]);
   const curW=sems[curWeekIdx]||{};
   const curP=getP(curWeekIdx);
   const desPend=habElegidos4?(curW.desafios||[]).filter(d=>!(curP.desafios||{})[d.id]).length:0;
@@ -1251,23 +1254,25 @@ function renderAvance(){
   // Hábitos & racha
   const gStreak=calcGlobalStreak();
   const habTrack=curInsc.habTrack||{};
-  const AK2=['espiritual','mental','fisica','social'];
+  const AK2=areasMapas().AK;
   const days90=lastNDays(90);
   const activeDays=days90.filter(ds=>AK2.some(k=>habTrack[ds]&&habTrack[ds][k])).length;
 
   // Progreso por hábito
   const habElegidos=curInsc.habitosElegidos||{};
-  const AC_H={espiritual:'#8B5CF6',mental:'#3B82F6',fisica:'#10B981',social:'#F59E0B'};
-  const AI_H={espiritual:'🌀',mental:'🧠',fisica:'💪',social:'🤝'};
+  const AC_H=areasMapas().AC;
+  const AI_H=areasMapas().AI;
   const AL_H={espiritual:'Espiritual',mental:'Mental',fisica:'Física',social:'Social'};
   const progDiasH=Math.max(1,Math.min(Math.round((parseFloat(curProg.meses)||3)*30+(parseInt(curProg.semanas_dur)||0)*7),365));
   const startDH=curInsc.fechaInicio?new Date(curInsc.fechaInicio+'T12:00:00'):(() => {const d=new Date();d.setDate(d.getDate()-progDiasH);return d;})();
   const todayStrH=today();
   const progDatesH=[];
   for(let i=0;i<progDiasH;i++){const d=new Date(startDH);d.setDate(d.getDate()+i);const ds=d.toISOString().slice(0,10);if(ds<=todayStrH)progDatesH.push(ds);else break;}
-  const habProgCards=['espiritual','mental','fisica','social'].filter(k=>habElegidos[k]&&(habElegidos[k].nom||habElegidos[k].nombre)).map(k=>{
-    const nom=habElegidos[k].nom||habElegidos[k].nombre||'';
+  const _pdAllH=progDatesH;
+  const habProgCards=areasMapas().AK.filter(k=>!AK4.includes(k)||(habElegidos[k]&&(habElegidos[k].nom||habElegidos[k].nombre))).map(k=>{
+    const nom=habElegidos[k]?(habElegidos[k].nom||habElegidos[k].nombre||''):areaHabNombre(k);
     const cH=AC_H[k];
+    const progDatesH=_pdAllH.filter(ds=>areaCuenta(k,ds));
     const doneArr=progDatesH.map(ds=>!!(habTrack[ds]&&habTrack[ds][k]));
     const doneDaysH=doneArr.filter(Boolean).length;
     const totalDaysH=progDatesH.length;
@@ -1434,27 +1439,27 @@ function buildBadges(habList,doneDes,totDes,progWeeks){
   const habElegidos4=!!(curInsc.habitosElegidos&&['espiritual','mental','fisica','social'].every(k=>curInsc.habitosElegidos[k]&&(curInsc.habitosElegidos[k].nom||curInsc.habitosElegidos[k].nombre)));
   const visionFilled=!!(progreso._vision&&['espiritual','mental','fisica','social'].every(k=>{const v=progreso._vision[k]||{};return v.nivelIdeal||v.visionGeneral||v.fraseAncla;}));
   const habTrack=habTrackPlan(); // solo el plan del momento
-  const HABAREAS=['espiritual','mental','fisica','social'];
+  const HABAREAS=areasMapas().AK;
   // Total check-ins
   let totalHabChecks=0;
   Object.values(habTrack).forEach(dayObj=>{if(dayObj&&typeof dayObj==='object')totalHabChecks+=Object.values(dayObj).filter(v=>v).length;});
   // Días distintos con al menos 1 hábito marcado
   const distinctDays=Object.keys(habTrack).filter(d=>{const o=habTrack[d];return o&&typeof o==='object'&&HABAREAS.some(a=>o[a]);}).length;
-  // Semana perfecta: 28 marcas en una semana (4 áreas × 7 días)
+  // Semana perfecta: todas las áreas (las que existen ese día) los 7 días
   let semanaPerfecta=false;
   const semanas=curInsc.semanas||[];
   for(let i=0;i<semanas.length&&!semanaPerfecta;i++){
     const sem=semanas[i]||{};
     if(!sem.inicio)continue;
     const iniD=new Date(sem.inicio);
-    let weekChecks=0;
+    let weekChecks=0,weekPosibles=0;
     for(let d=0;d<7;d++){
       const dt=new Date(iniD);dt.setDate(iniD.getDate()+d);
       const ds=dt.toISOString().split('T')[0];
       const day=habTrack[ds]||{};
-      HABAREAS.forEach(a=>{if(day[a])weekChecks++;});
+      HABAREAS.forEach(a=>{if(areaCuenta(a,ds))weekPosibles++;if(day[a])weekChecks++;});
     }
-    if(weekChecks>=28)semanaPerfecta=true;
+    if(weekPosibles&&weekChecks>=weekPosibles)semanaPerfecta=true;
   }
   // Área dominante: una misma área marcada 60 días consecutivos
   let maxAreaStreak=0;
@@ -1489,7 +1494,7 @@ function buildBadges(habList,doneDes,totDes,progWeeks){
     {ico:'📖',name:'Gran reflexivo',     desc:'8 notas de semana acumuladas',                      ok:notasCount>=8},
     {ico:'🌊',name:'60 días',            desc:'60 días distintos con al menos 1 hábito marcado',   ok:distinctDays>=60},
     {ico:'💫',name:'250 hábitos',        desc:'250 hábitos completados en total',                  ok:totalHabChecks>=250},
-    {ico:'🌟',name:'Semana perfecta',    desc:'28 marcas en una semana (4 áreas × 7 días)',        ok:semanaPerfecta},
+    {ico:'🌟',name:'Semana perfecta',    desc:'Todas tus áreas, los 7 días de una semana',        ok:semanaPerfecta},
     {ico:'👑',name:'300 hábitos',        desc:'300 hábitos completados en total',                  ok:totalHabChecks>=300},
     {ico:'⭐',name:'Desafíos completos', desc:'100% de desafíos completados',                      ok:totDes>0&&doneDes>=totDes},
     {ico:'🧘',name:'Área dominante',     desc:'Una misma área marcada 60 días consecutivos',       ok:maxAreaStreak>=60},
@@ -1583,7 +1588,7 @@ function renderLogrosTab(){
 // ══════════════════════════════════════════════════════════════════════════════
 // MI VISIÓN
 // ══════════════════════════════════════════════════════════════════════════════
-const VISION_META={
+const VISION_META_V4_DEF={
   espiritual:{col:'var(--esp)',glow:'rgba(199,125,255,.07)',border:'rgba(199,125,255,.22)',
     preguntas:['¿Cómo te conectás con algo más grande que vos?','¿Qué prácticas nutren tu alma y te dan paz?','¿Qué significado profundo tiene tu vida?','¿Quién querés ser en tu interior?']},
   mental:{col:'var(--men)',glow:'rgba(96,165,250,.07)',border:'rgba(96,165,250,.22)',
@@ -1593,17 +1598,46 @@ const VISION_META={
   social:{col:'var(--soc)',glow:'rgba(251,191,36,.07)',border:'rgba(251,191,36,.22)',
     preguntas:['¿Cómo son tus relaciones cuando estás en tu mejor versión?','¿Qué impacto generás en las personas que querés?','¿Cómo aparecés, comunicás y conectás?','¿Cómo contribuís al mundo desde quien sos?']},
 };
-const AREA_DESCS={espiritual:'Tu conexión con lo que te trasciende',mental:'Tu claridad y poder de foco',fisica:'Tu energía y vitalidad',social:'Tus vínculos y presencia'};
+const AREA_DESCS_V4_DEF={espiritual:'Tu conexión con lo que te trasciende',mental:'Tu claridad y poder de foco',fisica:'Tu energía y vitalidad',social:'Tus vínculos y presencia'};
+// Áreas extra del programa en Mi Visión: preguntas, descripción y hábitos sugeridos (por nombre; si no, genéricos)
+const VISION_EXTRA={
+  accion:{desc:'Hacer lo que tenés que hacer',
+    preguntas:['¿Cómo te ves cuando hacés lo que sabés que tenés que hacer?','¿Qué te frena a empezar y cómo lo atravesás?','¿Cómo es un día en el que cumplís con lo importante?','¿Qué resultados concretos querés ver en este ciclo?'],
+    habitos:['Bloque de trabajo enfocado','Mis 3 prioridades del día','Responder / llamar clientes','Revisar mis números']},
+  emocional:{desc:'Lo que sentís y cómo lo atravesás',
+    preguntas:['¿Cómo te sentís la mayor parte del tiempo?','¿Qué hacés con las emociones difíciles?','¿Qué te da paz y qué te desborda?','¿Cómo querés relacionarte con lo que sentís?'],
+    habitos:['Escribir lo que siento','Respiración consciente','Terapia / acompañamiento','Poner un límite cuando lo necesito']},
+  _otra:{desc:'Un área de tu vida',
+    preguntas:['¿Cómo se ve esta área en tu mejor versión?','¿Qué querés que cambie?','¿Qué pequeño paso podés sostener cada día?','¿Cómo vas a saber que avanzaste?'],
+    habitos:[]}
+};
+function visionExtra(){
+  const hexRgba=(h,a)=>{const m=/^#?([0-9a-f]{6})$/i.exec(h||'');if(!m)return 'rgba(201,168,76,'+a+')';const n=parseInt(m[1],16);return 'rgba('+(n>>16&255)+','+(n>>8&255)+','+(n&255)+','+a+')';};
+  return areasTodas().filter(a=>!AK4.includes(a[0])).map(([key,ico,nom,col])=>{
+    const n=String(nom).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+    const x=VISION_EXTRA[key]||VISION_EXTRA[n]||VISION_EXTRA._otra;
+    return {key,ico,lbl:String(nom).toUpperCase(),col,meta:{col,glow:hexRgba(col,.07),border:hexRgba(col,.22),preguntas:x.preguntas},desc:x.desc,habitos:x.habitos.length?x.habitos:[nom+' 20 minutos',nom+' cada día']};
+  });
+}
 let curVisionArea=null;
+const VISION_META=VISION_META_V4_DEF,AREA_DESCS=AREA_DESCS_V4_DEF;
+window.AREAS_V4=AREAS;window.VISION_META_V4=VISION_META_V4_DEF;window.AREA_DESCS_V4=AREA_DESCS_V4_DEF;
 function switchVisionArea(key){renderVisionTab(key||null);}
 
 function renderVisionTab(areaKey){
   curVisionArea=areaKey||null;
+  const _ext=visionExtra();
+  const AREAS=[...window.AREAS_V4,..._ext.map(e=>({key:e.key,lbl:e.lbl,ico:e.ico,col:e.col}))];
+  const VISION_META={...window.VISION_META_V4,...Object.fromEntries(_ext.map(e=>[e.key,e.meta]))};
+  const AREA_DESCS={...window.AREA_DESCS_V4,...Object.fromEntries(_ext.map(e=>[e.key,e.desc]))};
   const vision=progreso._vision||{};
   const _habByArea={espiritual:[],mental:[],fisica:[],social:[]};const _habSeen={};
   (curProg&&curProg.semanas||[]).forEach(sem=>{(sem.habitos||[]).forEach(h=>{const hNom=h.nombre||h.nom;if(h.area&&hNom&&_habByArea[h.area]){const hk=h.area+'|'+hNom;if(!_habSeen[hk]){_habSeen[hk]=true;_habByArea[h.area].push(hNom);}}});});
   const _habDef={espiritual:['Meditar diariamente','Oración / gratitud','Lectura espiritual','Journaling espiritual'],mental:['Leer 30 minutos','Aprender algo nuevo','Meditación mindfulness','Podcast educativo'],fisica:['Caminar / Ejercitar','Hidratarme bien','Dormir 8 horas','Estiramiento diario'],social:['Conectar con alguien','Tiempo en familia','Acto de servicio','Gratitud expresada']};
-  const _AC={espiritual:'#8B5CF6',mental:'#3B82F6',fisica:'#10B981',social:'#F59E0B'};
+  const _AC={espiritual:'#8B5CF6',mental:'#3B82F6',fisica:'#10B981',social:'#EAB308'};
+  _ext.forEach(e=>{_habByArea[e.key]=_habByArea[e.key]||[];_habDef[e.key]=e.habitos;_AC[e.key]=e.col;});
+  // hábitos de las semanas del programa para las áreas extra
+  (curProg&&curProg.semanas||[]).forEach(sem=>{(sem.habitos||[]).forEach(h=>{const hNom=h.nombre||h.nom;if(h.area&&hNom&&_habByArea[h.area]&&!AK4.includes(h.area)&&!_habByArea[h.area].includes(hNom))_habByArea[h.area].push(hNom);});});
 
   if(!curVisionArea){
     // ── RESUMEN ──
@@ -1768,12 +1802,12 @@ function visionSelectHab(area,nom){
   if(!curInsc.habitosElegidos)curInsc.habitosElegidos={};
   curInsc.habitosElegidos[area]={nom,area};
   // Si los 4 están completos, propagar a semanas (igual que saveHabitosElegidos)
-  const AK=['espiritual','mental','fisica','social'];
+  const AK=areasMapas().AK.filter(k=>AK4.includes(k)||(curInsc.habitosElegidos[k]&&curInsc.habitosElegidos[k].nom));
   if(AK.every(k=>curInsc.habitosElegidos[k]&&curInsc.habitosElegidos[k].nom)){
     if(!curInsc.semanas||!curInsc.semanas.length){if(curProg&&curProg.semanas)curInsc.semanas=JSON.parse(JSON.stringify(curProg.semanas));}
     (curInsc.semanas||[]).forEach(sem=>{sem.habitos=sem.habitos||[];AK.forEach(k=>{sem.habitos=sem.habitos.filter(h=>h.area!==k);sem.habitos.push(Object.assign({},curInsc.habitosElegidos[k]));});});
   }
-  const AC={espiritual:'#8B5CF6',mental:'#3B82F6',fisica:'#10B981',social:'#F59E0B'};
+  const AC=areasMapas().AC;
   const list=document.getElementById('vhab_list_'+area);
   if(list){list.querySelectorAll('button').forEach(btn=>{const bNom=btn.textContent.replace('✅ ','').trim();const isSel=bNom===nom;btn.style.border=`1.5px solid ${isSel?AC[area]:'var(--border)'}`;btn.style.background=isSel?AC[area]+'22':'var(--card2)';btn.style.color=isSel?AC[area]:'var(--muted)';btn.style.fontWeight=isSel?'700':'400';btn.textContent=(isSel?'✅ ':'')+bNom;});}
   const inp=document.getElementById('vhab_custom_'+area);if(inp)inp.value='';
@@ -1782,7 +1816,7 @@ function visionSelectHab(area,nom){
 }
 function visionHabCustom(area,val){
   if(!curInsc.habitosElegidos)curInsc.habitosElegidos={};
-  const AC={espiritual:'#8B5CF6',mental:'#3B82F6',fisica:'#10B981',social:'#F59E0B'};
+  const AC=areasMapas().AC;
   if(val.trim()){
     curInsc.habitosElegidos[area]={nom:val.trim(),area};
     const list=document.getElementById('vhab_list_'+area);
@@ -2114,9 +2148,7 @@ function guardarCarta45(){
 // ══════════════════════════════════════════════════════════════════════════════
 // HÁBITOS — registro diario sincronizado con Journey admin
 // ══════════════════════════════════════════════════════════════════════════════
-const AC_HAB={espiritual:'#8B5CF6',mental:'#3B82F6',fisica:'#10B981',social:'#F59E0B'};
-const AI_HAB={espiritual:'🌀',mental:'🧠',fisica:'💪',social:'🤝'};
-const AK_HAB=['espiritual','mental','fisica','social'];
+// (AC_HAB/AI_HAB/AK_HAB ya no se usan: las áreas salen de areasMapas())
 
 // ── HÁBITOS: FORMULARIO DE ELECCIÓN + CALENDARIO COMPLETO ────────────────────
 function renderHabitosTab(){
@@ -2197,7 +2229,7 @@ async function gcalSincronizar(silencioso){
   _gc.cargando=true;_gc.error='';if(!silencioso)gcalRender();
   try{
     const j=await gcalLlamar('sync');
-    if(j.conectado===false){curInsc.calConectado=false;_gc.info=null;}
+    if(j.conectado===false){if(j.habTrack)gcalAplicar(j);curInsc.calConectado=false;_gc.info=null;if(!silencioso)toast('🌀 Sesiones al día');}
     else{gcalAplicar(j);_gc.info=j;if(!silencioso||j.calSync?.nuevos)toast(j.calSync.nuevos?`📅 ${j.calSync.nuevos} hábito${j.calSync.nuevos>1?'s':''} marcado${j.calSync.nuevos>1?'s':''} desde tu calendario`:'📅 Calendario al día');}
   }catch(e){_gc.error=e.message;if(!silencioso)toast('⚠️ Calendario: '+e.message);}
   _gc.cargando=false;gcalRefrescarVista();
@@ -2346,11 +2378,11 @@ function gcalRender(){
 }
 
 function renderHabitosForm(isEdit){
-  const AK=['espiritual','mental','fisica','social'];
-  const AI={espiritual:'🌀 Espiritual',mental:'🧠 Mental',fisica:'💪 Física',social:'🤝 Social'};
-  const AC={espiritual:'#8B5CF6',mental:'#3B82F6',fisica:'#10B981',social:'#F59E0B'};
+  const AK=areasMapas().AK;
+  const AI=areasMapas().AIN;
+  const AC=areasMapas().AC;
   // Gather habits from all program weeks
-  const habOpts={espiritual:[],mental:[],fisica:[],social:[]};
+  const habOpts=Object.fromEntries(AK.map(k=>[k,[]]));
   const seen={};
   (curProg&&curProg.semanas||[]).forEach(sem=>{
     (sem.habitos||[]).forEach(h=>{
@@ -2368,6 +2400,7 @@ function renderHabitosForm(isEdit){
     fisica:['Caminar / Ejercitar','Hidratarme bien','Dormir 8 horas','Estiramiento diario'],
     social:['Conectar con alguien','Tiempo en familia','Acto de servicio','Gratitud expresada']
   };
+  visionExtra().forEach(e=>{defaults[e.key]=e.habitos;});
   _habSelections=Object.assign({},curInsc.habitosElegidos||{});
   const sections=AK.map(k=>{
     const opts=habOpts[k].length?habOpts[k]:defaults[k];
@@ -2381,7 +2414,7 @@ function renderHabitosForm(isEdit){
     return `<div style="background:var(--card);border:1px solid ${curNom?AC[k]+'66':'var(--border)'};border-radius:14px;padding:14px;margin-bottom:10px" id="habsec_${k}">
       <div style="display:flex;align-items:center;gap:8px;margin-bottom:10px">
         <div style="width:10px;height:10px;border-radius:50%;background:${AC[k]}"></div>
-        <div style="font-size:13px;font-weight:700;color:var(--text)">${AI[k]}</div>
+        <div style="font-size:13px;font-weight:700;color:var(--text)">${AI[k]}${AK4.includes(k)?'':' <span style="font-size:10px;font-weight:400;color:var(--muted)">(opcional)</span>'}</div>
         <div id="habcheck_${k}" style="margin-left:auto;font-size:10px;color:${AC[k]};font-weight:700">${curNom?'✓ elegido':''}</div>
       </div>
       <div id="haboptlist_${k}">${cards}</div>
@@ -2404,7 +2437,7 @@ function renderHabitosForm(isEdit){
 
 function pSelectHab(area,nom){
   _habSelections[area]={nom:nom,area:area};
-  const AC={espiritual:'#8B5CF6',mental:'#3B82F6',fisica:'#10B981',social:'#F59E0B'};
+  const AC=areasMapas().AC;
   const list=document.getElementById('haboptlist_'+area);
   if(list){
     list.querySelectorAll('button').forEach(btn=>{
@@ -2424,7 +2457,7 @@ function pSelectHab(area,nom){
 }
 
 function pHabCustomInput(area,val){
-  const AC={espiritual:'#8B5CF6',mental:'#3B82F6',fisica:'#10B981',social:'#F59E0B'};
+  const AC=areasMapas().AC;
   if(val.trim()){
     _habSelections[area]={nom:val.trim(),area:area};
     // Deselect all cards
@@ -2447,7 +2480,8 @@ function pHabCustomInput(area,val){
 }
 
 function saveHabitosElegidos(){
-  const AK=['espiritual','mental','fisica','social'];
+  // las 4 base son obligatorias; las del programa (Acción, Emocional…) solo si elegiste o escribiste algo
+  const AK=areasMapas().AK.filter(k=>AK4.includes(k)||(_habSelections[k]&&_habSelections[k].nom)||(document.getElementById('habcustom_'+k)?.value||'').trim());
   // Check custom inputs last (override)
   AK.forEach(k=>{
     const inp=document.getElementById('habcustom_'+k);
@@ -2455,8 +2489,8 @@ function saveHabitosElegidos(){
   });
   const missing=AK.filter(k=>!(_habSelections[k]&&_habSelections[k].nom));
   if(missing.length){
-    const AC={espiritual:'#8B5CF6',mental:'#3B82F6',fisica:'#10B981',social:'#F59E0B'};
-    const AI={espiritual:'🌀 Espiritual',mental:'🧠 Mental',fisica:'💪 Física',social:'🤝 Social'};
+    const AC=areasMapas().AC;
+    const AI=areasMapas().AIN;
     const names=missing.map(k=>AI[k]).join(', ');
     alert('Falta elegir un hábito en: '+names);
     return;
@@ -2930,15 +2964,22 @@ async function tgTraerCambios(){
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')tgTraerCambios();});
 
 // ── Áreas: las 4 base + las extra del programa (curProg.areasExtra, se definen en el admin → Programas) ──
-const AREAS_BASE=[['espiritual','🌀','Espiritual','#8B5CF6'],['mental','🧠','Mental','#3B82F6'],['fisica','💪','Física','#10B981'],['social','🤝','Social','#F59E0B']];
+const AREAS_BASE=[['espiritual','🌀','Espiritual','#8B5CF6'],['mental','🧠','Mental','#3B82F6'],['fisica','💪','Física','#10B981'],['social','🤝','Social','#EAB308']];
 const AK4=AREAS_BASE.map(a=>a[0]);
 function areasTodas(){
-  const extra=((curProg&&curProg.areasExtra)||[]).filter(a=>a&&a.key&&!AK4.includes(a.key)).map(a=>[a.key,a.ico||'⭐',a.nombre||a.key,a.col||'#D4A72C']);
+  const extra=((curProg&&curProg.areasExtra)||[]).filter(a=>a&&a.key&&!AK4.includes(a.key)).map(a=>[a.key,a.ico||'⭐',a.nombre||a.key,a.col||'#D4A72C',a.desde||'']);
   return [...AREAS_BASE,...extra];
 }
 function areasMapas(){
   const L=areasTodas();const m=i=>Object.fromEntries(L.map(a=>[a[0],a[i]]));
   return {AK:L.map(a=>a[0]),AC:m(3),AI:m(1),AN:m(2),AIN:Object.fromEntries(L.map(a=>[a[0],a[1]+' '+a[2]]))};
+}
+// ¿ese día cuenta para el porcentaje? Un área extra cuenta desde que se creó (o si ese día tiene algo hecho)
+function areaCuenta(k,ds){
+  if(AK4.includes(k))return true;
+  const a=areasTodas().find(x=>x[0]===k),desde=a&&a[4];
+  if(!desde||ds>=desde)return true;
+  const t=(curInsc.habTrack||{})[ds];return !!(t&&t[k]);
 }
 // nombre a mostrar en la fila del área: el hábito elegido o, si no tiene, el nombre del área
 function areaHabNombre(k){
@@ -3096,12 +3137,14 @@ function renderResumen(){
   const activeDays=days90.filter(ds=>AK.some(k=>habTrack[ds]&&habTrack[ds][k])).length;
   let totalDone=0;
   days90.forEach(ds=>{AK.forEach(k=>{if(habTrack[ds]&&habTrack[ds][k])totalDone++;});});
-  const adherencia=Math.round(totalDone/(days90.length*AK.length)*100);
+  const posibles90=days90.reduce((s,ds)=>s+AK.filter(k=>areaCuenta(k,ds)).length,0);
+  const adherencia=posibles90?Math.round(totalDone/posibles90*100):0;
 
   // Per-area
   const areaStats=AK.map(k=>{
     const done=days90.filter(ds=>habTrack[ds]&&habTrack[ds][k]).length;
-    return{k,done,pct:Math.round(done/90*100)};
+    const nd=days90.filter(ds=>areaCuenta(k,ds)).length||1;
+    return{k,done,nd,pct:Math.round(done/nd*100)};
   });
 
   // Per-week (from program start or last 13 weeks)
@@ -3113,7 +3156,7 @@ function renderResumen(){
       const ws=new Date(ini);ws.setDate(ws.getDate()+i*7);
       const wDays=[];for(let d=0;d<7;d++){const dd=new Date(ws);dd.setDate(dd.getDate()+d);wDays.push(dd.toISOString().slice(0,10));}
       let done=0,possible=0;
-      wDays.forEach(ds=>{AK.forEach(k=>{possible++;if(habTrack[ds]&&habTrack[ds][k])done++;});});
+      wDays.forEach(ds=>{AK.forEach(k=>{if(!areaCuenta(k,ds))return;possible++;if(habTrack[ds]&&habTrack[ds][k])done++;});});
       weekStats.push({label:'S'+(i+1),pct:possible?Math.round(done/possible*100):0,done,possible});
     });
   } else {
@@ -3121,7 +3164,7 @@ function renderResumen(){
       const wDays=[];
       for(let d=0;d<7;d++){const dd=new Date();dd.setDate(dd.getDate()-(w*7+d));wDays.push(dd.toISOString().slice(0,10));}
       let done=0,possible=0;
-      wDays.forEach(ds=>{AK.forEach(k=>{possible++;if(habTrack[ds]&&habTrack[ds][k])done++;});});
+      wDays.forEach(ds=>{AK.forEach(k=>{if(!areaCuenta(k,ds))return;possible++;if(habTrack[ds]&&habTrack[ds][k])done++;});});
       weekStats.push({label:'S'+(13-w),pct:possible?Math.round(done/possible*100):0,done,possible});
     }
   }
@@ -3145,10 +3188,10 @@ function renderResumen(){
   }).join('');
 
   // Area bars HTML
-  const areaBarsHTML=areaStats.map(({k,done,pct})=>`<div style="margin-bottom:11px">
+  const areaBarsHTML=areaStats.map(({k,done,nd,pct})=>`<div style="margin-bottom:11px">
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px">
       <div style="font-size:12px;color:var(--text);font-weight:600">${AI[k]}</div>
-      <div style="font-size:13px;font-weight:800;color:${AC[k]}">${pct}%<span style="font-size:10px;font-weight:400;color:var(--muted);margin-left:4px">${done}/90 días</span></div>
+      <div style="font-size:13px;font-weight:800;color:${AC[k]}">${pct}%<span style="font-size:10px;font-weight:400;color:var(--muted);margin-left:4px">${done}/${nd} días</span></div>
     </div>
     <div style="background:var(--border);border-radius:20px;height:8px;overflow:hidden">
       <div style="background:linear-gradient(90deg,${AC[k]}99,${AC[k]});height:100%;width:${pct}%;border-radius:20px;transition:.8s ease"></div>

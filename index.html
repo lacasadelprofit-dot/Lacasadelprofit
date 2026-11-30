@@ -8199,7 +8199,11 @@ function pgAreasRender(){
 function pgAreaAgregar(){
   window._pgAreas=window._pgAreas||[];
   const cols=['#EF4444','#E05D8B','#2BB3A7','#E07B39','#7A8CF0','#9BC53D']; // la primera (Acción) en rojo
-  window._pgAreas.push({key:'',ico:window._pgAreas.length?'⭐':'💰',nombre:window._pgAreas.length?'':'Acción',col:cols[window._pgAreas.length%cols.length]});
+    // sugeridas en orden: 💰 Acción (rojo) y 🧡 Emocional (naranja); después, libres
+  const sug=[['💰','Acción','#EF4444'],['🧡','Emocional','#F97316']];
+  const usadas=window._pgAreas.map(x=>String(x.nombre||'').toLowerCase());
+  const s0=sug.find(x=>!usadas.includes(x[1].toLowerCase()));
+  window._pgAreas.push(s0?{key:'',ico:s0[0],nombre:s0[1],col:s0[2]}:{key:'',ico:'⭐',nombre:'',col:cols[window._pgAreas.length%cols.length]});
   pgAreasRender();
 }
 function pgAreasLeer(){
@@ -8207,7 +8211,7 @@ function pgAreasLeer(){
   (window._pgAreas||[]).forEach(a=>{
     const nombre=String(a.nombre||'').trim();if(!nombre)return;
     const key=a.key||pgAreaKey(nombre,out.map(x=>x.key));
-    out.push({key,ico:String(a.ico||'⭐').trim().slice(0,4)||'⭐',nombre:nombre.slice(0,30),col:a.col||'#D4A72C'});
+    out.push({key,ico:String(a.ico||'⭐').trim().slice(0,4)||'⭐',nombre:nombre.slice(0,30),col:a.col||'#D4A72C',desde:a.desde||new Date().toISOString().slice(0,10)});
   });
   return out;
 }
