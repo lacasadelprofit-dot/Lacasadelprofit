@@ -608,8 +608,12 @@ async function _doSave(cb){
   // Guardar directo en Supabase con el cliente JS (no necesita endpoint backend)
   try{
     if(!_sb)throw new Error('cliente no inicializado');
+    // lo que está en la base y el portal no tiene (lo anotado por Telegram, el código del bot, la lectura del calendario) no se pisa
+    let _srv=null;
+    try{const {data:_f}=await _sb.from('inscripciones').select('data').eq('id',curInsc.id).single();_srv=_f&&_f.data;if(_srv)tgAplicarLog(_srv);}catch(_e){}
     const {id:_id,...dataFields}=curInsc;
     const merged={
+      ...(_srv||{}),
       ...dataFields,
       progreso,
       habTrack:curInsc.habTrack||{},
@@ -759,8 +763,11 @@ function launchApp(ser,insc,prog){
   document.getElementById('app').style.display='block';
   switchTab('general');window.scrollTo(0,0);
   updateComBadge();
+  // ✓ lo que ya está en el detalle marca el hábito
+  if(habAutoMarcar(true))updateProgressBar();
   // 📅 si tiene el calendario conectado, trae lo nuevo al entrar
   _gc={cargando:false,error:'',info:null};
+  _tg={estado:null,cargando:false,link:'',error:''};
   if(curInsc.calConectado)setTimeout(()=>gcalSincronizar(true),800);
   // Onboarding primer ingreso
   if(!progreso._onboardingDone){
@@ -1100,7 +1107,10 @@ function _renderGeneral(){
 
   document.getElementById('mainContent').innerHTML=`
     ${checkHTML}
+    <div id="anHoyBox">${anCheckinHTML(today(),true)}</div>
     <div id="focoBoxG">${focoBoxHTML(true)}</div>
+    ${(()=>{const S=curInsc.sueno||{},h=today(),ds=Object.keys(S).filter(d=>d<=h&&S[d]&&S[d].min).sort();if(!ds.length)return '';const u=ds[ds.length-1],l7=lastNDays(7)[0],n7=ds.filter(d=>d>=l7),p=n7.length?n7.reduce((a,d)=>a+S[d].min,0)/n7.length:0;
+      return `<div onclick="_pCalView='res';switchTab('habitos')" style="cursor:pointer;background:var(--card2);border:1px solid #7DD3FC44;border-radius:12px;padding:10px 14px;margin-bottom:14px;font-size:12.5px;display:flex;gap:10px;flex-wrap:wrap;align-items:center">😴 <span>Última noche <b style="color:#7DD3FC">${fmtMin(S[u].min)}</b></span>${n7.length?`<span style="color:var(--muted)">· promedio 7 noches <b style="color:${p>=sueMeta()*60?'#7DD3FC':'#F59E0B'}">${fmtMin(p)}</b> (meta ${sueMeta()} h)</span>`:''}</div>`;})()}
 
     ${sems.length?`<div class="gv2-semana" style="border-left-color:${col}">
       <div class="gv2-sem-lbl">📍 Tu semana actual</div>
@@ -1226,7 +1236,12 @@ function renderAvance(){
     (sem.desafios||[]).forEach(d=>{const a=d.area&&ad[d.area]?d.area:'general';ad[a].t++;if(ds[d.id])ad[a].d++;});
     (sem.habitos||[]).forEach(h=>{const hid=h.id||h.texto||h;if(!habMap[hid])habMap[hid]={texto:h.texto||h.nombre||String(h),dates:[]};const dates=(p.habitos||{})[hid]||[];habMap[hid].dates=[...new Set([...habMap[hid].dates,...dates])];});
   });
-  const habList=Object.values(habMap);
+  let habList=Object.values(habMap);
+  // hábitos por área marcados día a día (habTrack): es lo que se usa hoy en todo el portal
+  if(curInsc.habTrack&&Object.keys(curInsc.habTrack).length){
+    const ht=curInsc.habTrack;
+    habList=areasTodas().map(([k])=>({texto:areaHabNombre(k),area:k,dates:Object.keys(ht).filter(d=>enPlan(d)&&ht[d]&&ht[d][k])})).filter(h=>h.dates.length||AK4.includes(h.area));
+  }
   const totDes=Object.values(ad).reduce((a,x)=>a+x.t,0);
   const doneDes=Object.values(ad).reduce((a,x)=>a+x.d,0);
   const pctGlobal=totDes?Math.round(doneDes/totDes*100):calcPct();
@@ -1418,7 +1433,7 @@ function buildBadges(habList,doneDes,totDes,progWeeks){
   const carta45Sealed=!!(progreso._carta45&&progreso._carta45.texto);
   const habElegidos4=!!(curInsc.habitosElegidos&&['espiritual','mental','fisica','social'].every(k=>curInsc.habitosElegidos[k]&&(curInsc.habitosElegidos[k].nom||curInsc.habitosElegidos[k].nombre)));
   const visionFilled=!!(progreso._vision&&['espiritual','mental','fisica','social'].every(k=>{const v=progreso._vision[k]||{};return v.nivelIdeal||v.visionGeneral||v.fraseAncla;}));
-  const habTrack=curInsc.habTrack||{};
+  const habTrack=habTrackPlan(); // solo el plan del momento
   const HABAREAS=['espiritual','mental','fisica','social'];
   // Total check-ins
   let totalHabChecks=0;
@@ -1492,7 +1507,7 @@ function renderLogrosTab(){
   sems.forEach((s,i)=>{const p=getP(i);(s.desafios||[]).forEach(d=>{totDes++;if((p.desafios||{})[d.id])doneDes++;});});
   const progWeeks=sems.length||1;
   const habElegidos=curInsc.habitosElegidos||{};
-  const habList=Object.values(habElegidos).map(h=>({...h,dates:Object.keys(curInsc.habTrack||{}).filter(d=>curInsc.habTrack[d]&&curInsc.habTrack[d][h.area])}));
+  const habList=Object.values(habElegidos).map(h=>({...h,dates:Object.keys(curInsc.habTrack||{}).filter(d=>enPlan(d)&&curInsc.habTrack[d]&&curInsc.habTrack[d][h.area])}));
   const badges=buildBadges(habList,doneDes,totDes,progWeeks);
   const unlocked=badges.filter(b=>b.ok);
   const locked=badges.filter(b=>!b.ok);
@@ -1516,6 +1531,7 @@ function renderLogrosTab(){
         <div style="flex-shrink:0">${ring}</div>
         <div style="flex:1;min-width:0">
           <div style="font-size:16px;font-weight:800;color:var(--gl);margin-bottom:4px">🏅 Tus Logros</div>
+          ${(()=>{const r=planRango();return r.ini?`<div style="font-size:10.5px;color:var(--muted);margin-bottom:4px">Cuentan los días de tu plan actual: ${fmtDate(r.ini)} → ${r.fin?fmtDate(r.fin):'hoy'}</div>`:'';})()}
           <div style="font-size:12px;color:var(--muted);margin-bottom:10px">${unlocked.length === badges.length ? `¡${nombre}, desbloqueaste todos los logros! 🏆` : `${locked.length} logro${locked.length!==1?'s':''} por desbloquear`}</div>
           <div style="background:rgba(255,255,255,.06);border-radius:20px;height:5px;overflow:hidden;margin-bottom:4px">
             <div style="height:100%;border-radius:20px;background:${col};width:${pct}%;transition:.8s ease"></div>
@@ -2052,8 +2068,24 @@ function saveReflexion(){
   saveProgress(()=>{const el=document.getElementById('reflexionSaved');if(el){el.style.display='inline';setTimeout(()=>el.style.display='none',2000);}});
 }
 
-function calcGlobalStreak(){
+// ── PLAN DEL MOMENTO: rachas, insignias y logros cuentan solo lo hecho dentro del programa actual
+// (desde la fecha de inicio hasta el fin del programa). El historial anterior se ve igual en ⏱ Tiempo dedicado.
+function planRango(){
+  const ini=(curInsc&&curInsc.fechaInicio||'').slice(0,10);
+  let fin=(curInsc&&curInsc.fechaFin||'').slice(0,10);
+  if(!fin&&ini&&curProg){
+    const dias=Math.round((parseFloat(curProg.meses)||0)*30)+(parseInt(curProg.semanas_dur)||0)*7;
+    if(dias>0){const d=new Date(ini+'T12:00:00');d.setDate(d.getDate()+dias);fin=d.toISOString().slice(0,10);}
+  }
+  return {ini,fin};
+}
+function enPlan(d){const r=planRango();return (!r.ini||d>=r.ini)&&(!r.fin||d<=r.fin);}
+function habTrackPlan(){
   const ht=(curInsc&&curInsc.habTrack)||{};
+  return Object.fromEntries(Object.entries(ht).filter(([d])=>enPlan(d)));
+}
+function calcGlobalStreak(){
+  const ht=habTrackPlan();
   let s=0;const d=new Date();
   while(s<365){
     const k=d.toISOString().slice(0,10);
@@ -2107,9 +2139,11 @@ function renderHabitosTab(){
     </div>
     <div id="pCalViewContainer"></div>
     <div id="gcalBox" style="margin-top:18px"></div>
+    <div id="tgBox" style="margin-top:14px"></div>
   `;
   initPortalCal();
   gcalRender();
+  tgRender();
 }
 
 // ══════════════════════════════════════════════════════════════════════════════
@@ -2145,9 +2179,12 @@ function gcalAplicar(j){
   }
   curInsc.calMarcas=j.calMarcas||curInsc.calMarcas||{};
   if(j.calHist)curInsc.calHist=j.calHist;
+  if(j.sueno){const loc=curInsc.sueno||{},nu={...j.sueno};Object.entries(loc).forEach(([d,x])=>{if(x&&x.src==='manual'&&!nu[d])nu[d]=x;});curInsc.sueno=nu;}
+  if(j.suenoHist)curInsc.suenoHist=j.suenoHist;
   curInsc.calSync=j.calSync;curInsc.calConectado=true;
+  habAutoMarcar(false);
   const idx=allInscList.findIndex(i=>i.id===curInsc.id);
-  if(idx>=0){allInscList[idx]={...allInscList[idx],habTrack:curInsc.habTrack,habDet:curInsc.habDet||{},calHist:curInsc.calHist||{},calMarcas:curInsc.calMarcas,calSync:curInsc.calSync,calConectado:true};try{localStorage.setItem('pp_all_insc',JSON.stringify(allInscList));}catch(e){}}
+  if(idx>=0){allInscList[idx]={...allInscList[idx],habTrack:curInsc.habTrack,habDet:curInsc.habDet||{},calHist:curInsc.calHist||{},sueno:curInsc.sueno||{},suenoHist:curInsc.suenoHist||{},calMarcas:curInsc.calMarcas,calSync:curInsc.calSync,calConectado:true};try{localStorage.setItem('pp_all_insc',JSON.stringify(allInscList));}catch(e){}}
 }
 function gcalRefrescarVista(){
   if(curTab==='general')renderGeneral();
@@ -2181,6 +2218,7 @@ async function gcalDesconectar(){
 function gcalGuardarClaves(){
   curInsc.calClaves=curInsc.calClaves||{};
   gcAreas().forEach(([k])=>{const v=(document.getElementById('gcalK_'+k)?.value||'').split(',').map(x=>x.trim()).filter(Boolean);curInsc.calClaves[k]=v;});
+  curInsc.suenoClaves=(document.getElementById('gcalSue')?.value||'').split(',').map(x=>x.trim()).filter(Boolean);
   saveProgress(()=>gcalSincronizar());
   toast('Palabras guardadas, leyendo el calendario…');
 }
@@ -2193,6 +2231,71 @@ function gcalAsignar(i,area){
   saveProgress(()=>gcalSincronizar());
   toast('Listo: ese evento ahora cuenta como '+gcAreas().find(a=>a[0]===area)[2]);
 }
+// ── 📊 TODO LO QUE ENCONTRÉ EN EL CALENDARIO: totales por área, sueño y todos los eventos sin área (último año)
+var _gcTodo=false,_gcTodoMas=false;
+function gcalTodoToggle(){_gcTodo=!_gcTodo;gcalRender();}
+function gcalTituloClave(t){return String(t||'').trim().toLowerCase().slice(0,40);}
+function gcalSinAreaLista(){
+  const oc=curInsc.calOcultos||{};
+  return (_gc.info?.sinArea||[]).filter(x=>!oc[gcalTituloClave(x.titulo)]);
+}
+function gcalAsignarSA(i,area){
+  const t=gcalSinAreaLista()[i];if(!t)return;
+  curInsc.calClaves=curInsc.calClaves||{};
+  const actuales=Array.isArray(curInsc.calClaves[area])&&curInsc.calClaves[area].length?curInsc.calClaves[area]:(_gc.info?.claves?.[area]||[]);
+  curInsc.calClaves[area]=[...new Set([...actuales,gcalTituloClave(t.titulo)])];
+  saveProgress(()=>gcalSincronizar());
+  toast('«'+t.titulo+'» ahora cuenta como '+(areasTodas().find(a=>a[0]===area)||[,,area])[2]);
+}
+function gcalSueSA(i){
+  const t=gcalSinAreaLista()[i];if(!t)return;
+  curInsc.suenoClaves=[...new Set([...(curInsc.suenoClaves&&curInsc.suenoClaves.length?curInsc.suenoClaves:['dormir','sueño']),gcalTituloClave(t.titulo)])];
+  saveProgress(()=>gcalSincronizar());toast('😴 «'+t.titulo+'» ahora cuenta como sueño');
+}
+function gcalOcultarSA(i){
+  const t=gcalSinAreaLista()[i];if(!t)return;
+  curInsc.calOcultos=curInsc.calOcultos||{};curInsc.calOcultos[gcalTituloClave(t.titulo)]=true;
+  saveProgress();gcalRender();
+}
+function gcalTodoHTML(){
+  const s=curInsc.calSync||_gc.info?.calSync||{};
+  const {AK,AC,AIN}=areasMapas();
+  const hoy=today(),desde=lastNDays(365)[0];
+  const tot=hdEtiquetar(hdSumarHist(hdResumen('0000-01-01',hoy),()=>true));
+  const anio=hdResumen(desde,hoy);
+  const noches=Object.keys(curInsc.sueno||{}).length+Object.values(curInsc.suenoHist||{}).reduce((a,o)=>a+(o.noches||0),0);
+  const actAnio=AK.reduce((a,k)=>a+anio[k].veces,0);
+  const sin=gcalSinAreaLista(),ver=_gcTodoMas?sin:sin.slice(0,15);
+  const mes=m=>{if(!m)return '';const [y,mm]=m.split('-');return ['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'][+mm-1]+' '+y;};
+  const fila=(l,v)=>`<div style="flex:1;min-width:110px;background:var(--card);border:1px solid var(--border);border-radius:9px;padding:6px 9px"><div style="font-size:10px;color:var(--muted)">${l}</div><div style="font-size:14px;font-weight:800">${v}</div></div>`;
+  return `<div style="margin-top:12px;border-top:1px solid var(--border);padding-top:10px">
+    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px">
+      ${fila('Eventos en tu calendario',s.eventosLeidos??'—')}
+      ${fila('Actividades último año',actAnio)}
+      ${fila('Noches de sueño',noches)}
+      ${fila('Eventos sin área',(s.sinAreaVeces??sin.length)+(s.sinAreaTitulos?` <span style="font-size:10px;font-weight:400;color:var(--muted)">(${s.sinAreaTitulos} nombres)</span>`:''))}
+      ${s.histDesde?fila('Historial desde',mes(s.histDesde)):''}
+    </div>
+    <div style="font-size:12px;font-weight:700;margin-bottom:6px">Por área <span style="font-weight:400;color:var(--muted)">(todo el historial · último año)</span></div>
+    ${AK.map(k=>{const r=tot[k],acts=[...r.act.values()].sort((x,y)=>y.veces-x.veces).slice(0,4);
+      return `<div style="padding:6px 0;border-bottom:1px solid var(--border);font-size:12px">
+        <div style="display:flex;justify-content:space-between;gap:8px"><b style="color:${AC[k]}">${AIN[k]}</b>
+          <span>${r.veces} vez${r.veces===1?'':'es'} · <b>${fmtMin(r.min)||'0'}</b> <span style="color:var(--muted)">· último año ${anio[k].veces} · ${fmtMin(anio[k].min)||'0'}</span></span></div>
+        ${acts.length?`<div style="font-size:11px;color:var(--muted);margin-top:2px">${acts.map(v=>gcEsc(v.t)+' '+v.veces+'×').join(' · ')}</div>`:''}
+      </div>`;}).join('')}
+    <div style="font-size:12px;font-weight:700;margin:12px 0 2px">🤔 Eventos sin área del último año <span style="font-weight:400;color:var(--muted)">(${sin.length})</span></div>
+    <div style="font-size:11px;color:var(--muted);margin-bottom:6px">Tocá un área para que cuenten, 😴 si es sueño, o 🙈 para ocultarlo de esta lista.</div>
+    ${ver.map((t,i)=>`<div style="display:flex;gap:5px;align-items:center;font-size:12px;padding:4px 0;border-bottom:1px solid var(--border);flex-wrap:wrap">
+        <span style="flex:1;min-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${gcEsc(t.titulo)}</span>
+        <span style="color:var(--muted);font-size:11px;min-width:80px">${t.veces}× · ${fmtDate(t.ultimo)}</span>
+        ${gcAreas().map(([k,ico,l,c])=>`<button onclick="gcalAsignarSA(${i},'${k}')" title="Cuenta como ${gcEsc(l)}" style="width:26px;height:26px;border-radius:7px;border:1px solid ${c}55;background:transparent;cursor:pointer;font-size:12px">${ico}</button>`).join('')}
+        <button onclick="gcalSueSA(${i})" title="Es sueño" style="width:26px;height:26px;border-radius:7px;border:1px solid #7DD3FC55;background:transparent;cursor:pointer;font-size:12px">😴</button>
+        <button onclick="gcalOcultarSA(${i})" title="Ocultar" style="width:26px;height:26px;border-radius:7px;border:1px solid var(--border);background:transparent;cursor:pointer;font-size:12px">🙈</button></div>`).join('')||'<div style="font-size:12px;color:var(--muted)">Todo tu calendario está clasificado 🎉</div>'}
+    ${sin.length>15?`<button onclick="_gcTodoMas=!_gcTodoMas;gcalRender()" style="margin-top:6px;padding:5px 12px;border-radius:8px;border:1px solid var(--border);background:transparent;color:var(--muted);font-size:11.5px;cursor:pointer">${_gcTodoMas?'Ver menos':'Ver los '+sin.length}</button>`:''}
+    ${_gc.info?'':'<div style="font-size:11px;color:var(--muted);margin-top:6px">Tocá 🔄 Traer ahora para ver la lista de eventos sin área.</div>'}
+  </div>`;
+}
+
 function gcalRender(){
   const el=document.getElementById('gcalBox');if(!el||!curInsc)return;
   const box=(inner,borde)=>`<div style="background:var(--card2);border:1px solid ${borde||'var(--border)'};border-radius:14px;padding:16px">${inner}</div>`;
@@ -2219,7 +2322,8 @@ function gcalRender(){
   el.innerHTML=box(`
     <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px">
       <div style="flex:1;min-width:180px"><div style="font-size:15px;font-weight:800;color:var(--gl)">📅 Google Calendar conectado</div>
-        <div style="font-size:11.5px;color:var(--muted)">${s?'Última lectura: '+new Date(s.cuando).toLocaleString('es-AR',{dateStyle:'short',timeStyle:'short'})+' · '+s.detectados+' coincidencias':'Se lee solo cada vez que entrás'}</div></div>
+        <div style="font-size:11.5px;color:var(--muted)">${s?'Última lectura: '+new Date(s.cuando).toLocaleString('es-AR',{dateStyle:'short',timeStyle:'short'})+' · '+s.detectados+' coincidencias en el último año':'Se lee solo cada vez que entrás'}</div>
+        <button onclick="gcalTodoToggle()" style="margin-top:5px;padding:3px 10px;border-radius:12px;border:1px solid var(--gold);background:${_gcTodo?'rgba(201,168,76,.15)':'transparent'};color:var(--gl);font-size:11px;font-weight:700;cursor:pointer">📊 ${_gcTodo?'Ocultar':'Ver todo lo que encontré'}</button></div>
       <button onclick="gcalSincronizar()" ${_gc.cargando?'disabled':''} style="padding:7px 13px;border-radius:8px;border:1px solid var(--gold);background:transparent;color:var(--gl);font-size:12px;font-weight:700;cursor:pointer">${_gc.cargando?'⏳ Leyendo…':'🔄 Traer ahora'}</button>
       <button onclick="gcalDesconectar()" style="padding:7px 11px;border-radius:8px;border:1px solid var(--border);background:transparent;color:var(--muted);font-size:11px;cursor:pointer">Desconectar</button></div>
     ${err}
@@ -2228,6 +2332,8 @@ function gcalRender(){
       ${gcAreas().map(([k,ico,l,c])=>{const man=Array.isArray(curInsc.calClaves?.[k])?curInsc.calClaves[k].join(', '):'';return `<label style="font-size:11px;color:${c};font-weight:700">${ico} ${l}
         <input id="gcalK_${k}" value="${gcEsc(man)}" placeholder="${gcEsc((claves[k]||[]).join(', ')||'ej: yoga, medit')}" style="width:100%;margin-top:3px;padding:7px 9px;border-radius:8px;border:1px solid var(--border);background:var(--card);color:var(--text);font-size:12px"></label>`;}).join('')}
     </div>
+    <label style="display:block;font-size:11px;color:#7DD3FC;font-weight:700;margin-top:8px">😴 Sueño (no es un hábito: cuenta las horas que dormís)
+      <input id="gcalSue" value="${gcEsc((curInsc.suenoClaves||[]).join(', '))}" placeholder="dormir, sueño" style="width:100%;margin-top:3px;padding:7px 9px;border-radius:8px;border:1px solid var(--border);background:var(--card);color:var(--text);font-size:12px;box-sizing:border-box"></label>
     <div style="display:flex;justify-content:flex-end;margin-top:8px"><button onclick="gcalGuardarClaves()" style="padding:7px 14px;border-radius:8px;border:none;background:var(--gold);color:#111;font-weight:800;font-size:12px;cursor:pointer">Guardar palabras</button></div>
     ${det.length?`<div style="font-size:12px;font-weight:700;margin:12px 0 6px">✓ Lo que se marcó desde tu calendario</div>
       ${det.map(d=>{const a=gcAreas().find(x=>x[0]===d.area);return `<div style="display:flex;gap:8px;font-size:12px;padding:4px 0;border-bottom:1px solid var(--border)"><span style="color:var(--muted);min-width:52px">${fmtDate(d.dia)}</span><span style="color:${a[3]}">${a[1]}</span><span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${gcEsc(d.titulo)}</span>${d.min?`<span style="color:${a[3]};font-weight:700">${fmtMin(d.min)}</span>`:''}</div>`;}).join('')}`:''}
@@ -2235,6 +2341,7 @@ function gcalRender(){
       <div style="font-size:11px;color:var(--muted);margin-bottom:6px">Si alguno es un hábito, tocá el área y desde ahora se marca solo.</div>
       ${sin.map((t,i)=>`<div style="display:flex;gap:6px;align-items:center;font-size:12px;padding:4px 0;border-bottom:1px solid var(--border)"><span style="color:var(--muted);min-width:52px">${fmtDate(t.dia)}</span><span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${gcEsc(t.titulo)}</span>
         ${gcAreas().map(([k,ico,l,c])=>`<button onclick="gcalAsignar(${i},'${k}')" title="Cuenta como ${l}" style="width:28px;height:28px;border-radius:7px;border:1px solid ${c}55;background:transparent;cursor:pointer;font-size:13px">${ico}</button>`).join('')}</div>`).join('')}`:''}
+    ${_gcTodo?gcalTodoHTML():''}
     <div style="font-size:10.5px;color:var(--muted);margin-top:10px">Solo se marcan eventos que ya pasaron. Si desmarcás algo que vino del calendario, no se vuelve a marcar.</div>`,'rgba(201,168,76,.35)');
 }
 
@@ -2515,6 +2622,313 @@ function focoGuardar(){
   toast('🎯 Foco guardado');
 }
 
+// ══════════════════════════════════════════════════════════════════════════════
+// 😴 SUEÑO: horas dormidas por noche (del calendario: "Dormir"/"Sueño", o cargadas a mano en el día)
+// curInsc.sueno['día en que te despertás'] = {min, ini, fin, src:'cal'|'manual'} · curInsc.suenoHist['AAAA-MM'] = {min, noches}
+// curInsc.suenoMeta = horas por noche (default 7.5) · curInsc.suenoIgnorar[día] = borrado a mano (no se vuelve a traer)
+// ══════════════════════════════════════════════════════════════════════════════
+var _suePer='7';
+function sueMeta(){return +curInsc.suenoMeta>0?+curInsc.suenoMeta:7.5;}
+function sueDia(ds){return (curInsc.sueno||{})[ds]||null;}
+// "7:30", "7.5", "7,5" o "7h30" → minutos
+function sueParse(v){
+  v=String(v||'').trim().toLowerCase().replace(',','.');if(!v)return null;
+  let m=v.match(/^(\d{1,2})\s*[:h]\s*(\d{1,2})?\s*m?$/);if(m)return (+m[1])*60+(+(m[2]||0));
+  m=v.match(/^\d{1,2}(\.\d+)?$/);if(m)return Math.round(parseFloat(v)*60);
+  return null;
+}
+function sueGuardarDia(ds){
+  const min=sueParse(document.getElementById('sueIn')?.value);
+  if(!min||min<30||min>18*60){toast('Escribí las horas, ej: 7:30 o 7.5');return;}
+  curInsc.sueno=curInsc.sueno||{};curInsc.sueno[ds]={min,ini:null,fin:null,src:'manual'};
+  if(curInsc.suenoIgnorar)delete curInsc.suenoIgnorar[ds];
+  saveProgress();hdRefrescar(ds);toast('😴 '+fmtMin(min)+' guardado');
+}
+function sueBorrarDia(ds){
+  const x=sueDia(ds);if(!x)return;
+  if(x.src==='cal'){curInsc.suenoIgnorar=curInsc.suenoIgnorar||{};curInsc.suenoIgnorar[ds]=true;}
+  delete curInsc.sueno[ds];saveProgress();hdRefrescar(ds);
+}
+function sueModalHTML(ds){
+  const x=sueDia(ds);
+  return `<div style="font-size:10px;font-weight:700;color:var(--muted);margin:12px 0 7px;text-transform:uppercase;letter-spacing:1px">😴 Sueño — la noche antes de este día</div>
+   <div style="padding:7px 10px;background:var(--card2);border-radius:8px;display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+    ${x?`<span style="font-size:13px;font-weight:800;color:#7DD3FC">${fmtMin(x.min)}</span><span style="font-size:11px;color:var(--muted);flex:1">${x.ini&&x.fin?x.ini+' → '+x.fin+' · ':''}${x.src==='cal'?'📅 calendario':'✍️ a mano'}</span><button onclick="sueBorrarDia('${ds}')" title="Quitar" style="background:none;border:none;color:var(--muted);cursor:pointer;font-size:14px">×</button>`
+      :`<input id="sueIn" placeholder="Horas, ej: 7:30" style="flex:1;min-width:0;padding:5px 8px;border-radius:7px;border:1px solid var(--border);background:var(--card);color:var(--text);font-size:12px"><button onclick="sueGuardarDia('${ds}')" style="padding:5px 12px;border-radius:7px;border:1px solid #7DD3FC;background:#7DD3FC22;color:#7DD3FC;font-size:12px;font-weight:700;cursor:pointer">Guardar</button>`}
+   </div>`;
+}
+function sueSetPer(p){_suePer=p;const c=document.getElementById('pCalViewContainer');if(c&&_pCalView==='res')c.innerHTML=renderResumen();}
+function sueSetMeta(v){const h=parseFloat(String(v).replace(',','.'));if(!(h>=3&&h<=12)){toast('La meta va entre 3 y 12 horas');return;}curInsc.suenoMeta=h;saveProgress();sueSetPer(_suePer);}
+// minutos desde las 12 del mediodía, para promediar horas de acostarse que cruzan la medianoche
+const sueHm=h=>{if(!h)return null;const [a,b]=h.split(':').map(Number);return ((a+12)%24)*60+b;};
+const sueHmTxt=m=>{const t=Math.round(m)%1440,h=(Math.floor(t/60)+12)%24;return String(h).padStart(2,'0')+':'+String(t%60).padStart(2,'0');};
+function suenoHTML(){
+  const S=curInsc.sueno||{},H=curInsc.suenoHist||{};
+  if(!Object.keys(S).length&&!Object.keys(H).length)return `<div style="background:var(--card2);border:1px solid var(--border);border-radius:12px;padding:14px;margin-bottom:14px;font-size:12px;color:var(--muted);line-height:1.6">😴 <b style="color:var(--text)">Sueño</b><br>Anotá en tu calendario un evento "Dormir" (de la hora en que te acostás a la que te levantás) y se cuenta solo. También podés cargar las horas tocando un día.</div>`;
+  const hoy=today(),r=planRango();
+  const PER={'7':['7 noches',lastNDays(7)[0]],'30':['30 noches',lastNDays(30)[0]],'plan':['Plan actual',r.ini||lastNDays(30)[0]],'365':['Último año',lastNDays(365)[0]],'todo':['Todo','0000']};
+  const per=PER[_suePer]||PER['7'];
+  const noches=Object.entries(S).filter(([d,x])=>d>=per[1]&&d<=hoy&&x&&x.min).sort((a,b)=>a[0].localeCompare(b[0]));
+  let totMin=noches.reduce((s,[,x])=>s+x.min,0),n=noches.length;
+  if(_suePer==='todo')Object.values(H).forEach(o=>{totMin+=o.min||0;n+=o.noches||0;});
+  const meta=sueMeta()*60,prom=n?totMin/n:0;
+  const bajo=noches.filter(([,x])=>x.min<meta).length;
+  const mn=noches.length?noches.reduce((a,b)=>b[1].min<a[1].min?b:a):null,mx=noches.length?noches.reduce((a,b)=>b[1].min>a[1].min?b:a):null;
+  const inis=noches.map(([,x])=>sueHm(x.ini)).filter(v=>v!=null),fins=noches.map(([,x])=>sueHm(x.fin)).filter(v=>v!=null);
+  const avg=a=>a.reduce((s,v)=>s+v,0)/a.length;
+  const ult=Object.keys(S).filter(d=>d<=hoy&&S[d]&&S[d].min).sort().pop();
+  const col='#7DD3FC',colB='#F59E0B';
+  // últimas 14 noches
+  const dias14=lastNDays(14),max14=Math.max(meta*1.25,...dias14.map(d=>(S[d]&&S[d].min)||0));
+  const barras=dias14.map(d=>{const v=(S[d]&&S[d].min)||0;return `<div style="flex:1;display:flex;flex-direction:column;justify-content:flex-end;height:100%;position:relative" title="${fmtDate(d)}: ${v?fmtMin(v):'sin dato'}">
+      <div style="font-size:8px;color:var(--muted);text-align:center">${v?(v/60).toFixed(1).replace('.0',''):''}</div>
+      <div style="height:${Math.round(v/max14*70)}px;background:${v?(v>=meta?col:colB):'transparent'};border-radius:3px 3px 0 0"></div></div>`;}).join('');
+  const lineaMeta=Math.round(meta/max14*70);
+  const btn=(k,l)=>`<button onclick="sueSetPer('${k}')" style="padding:3px 9px;border-radius:14px;border:1px solid ${_suePer===k?col:'var(--border)'};background:${_suePer===k?col+'22':'transparent'};color:${_suePer===k?col:'var(--muted)'};font-size:10.5px;cursor:pointer">${l}</button>`;
+  const kpi=(l,v,s)=>`<div style="flex:1;min-width:92px;background:var(--card);border:1px solid var(--border);border-radius:10px;padding:7px 9px"><div style="font-size:10px;color:var(--muted)">${l}</div><div style="font-size:15px;font-weight:800">${v}</div>${s?`<div style="font-size:9.5px;color:var(--muted)">${s}</div>`:''}</div>`;
+  return `<div style="background:var(--card2);border:1px solid ${col}55;border-radius:12px;padding:14px;margin-bottom:14px">
+    <div style="display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:6px;margin-bottom:8px">
+      <div style="font-size:14px;font-weight:800;color:${col}">😴 Sueño</div>
+      <div style="font-size:11px;color:var(--muted)">Meta <input value="${sueMeta()}" onchange="sueSetMeta(this.value)" style="width:42px;padding:2px 4px;border-radius:6px;border:1px solid var(--border);background:var(--card);color:var(--text);font-size:11px;text-align:center"> h por noche</div></div>
+    <div style="display:flex;gap:5px;flex-wrap:wrap;margin-bottom:10px">${Object.entries(PER).map(([k,[l]])=>btn(k,l)).join('')}</div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px">
+      ${kpi('Última noche',ult?fmtMin(S[ult].min):'—',ult?fmtDate(ult)+(S[ult].ini&&S[ult].fin?' · '+S[ult].ini+'→'+S[ult].fin:''):'')}
+      ${kpi('Promedio',n?fmtMin(prom):'—',n+' noche'+(n===1?'':'s')+' · '+per[0].toLowerCase())}
+      ${kpi('Bajo la meta',noches.length?bajo+' de '+noches.length:'—',noches.length?Math.round(bajo*100/noches.length)+'% de las noches':'')}
+      ${kpi('Más corta / larga',mn?fmtMin(mn[1].min)+' / '+fmtMin(mx[1].min):'—',mn?fmtDate(mn[0])+' · '+fmtDate(mx[0]):'')}
+      ${inis.length?kpi('Te acostás / levantás',sueHmTxt(avg(inis))+' / '+(fins.length?sueHmTxt(avg(fins)):'—'),'en promedio'):''}
+    </div>
+    <div style="font-size:10.5px;color:var(--muted);margin-bottom:2px">Últimas 14 noches <span style="color:${col}">■</span> en la meta <span style="color:${colB}">■</span> menos</div>
+    <div style="position:relative;display:flex;align-items:flex-end;gap:3px;height:90px;padding-top:10px">
+      <div style="position:absolute;left:0;right:0;bottom:${lineaMeta}px;border-top:1px dashed ${col};opacity:.6"></div>${barras}</div>
+    <div style="display:flex;gap:3px">${dias14.map(d=>`<div style="flex:1;text-align:center;font-size:8.5px;color:var(--muted)">${+d.slice(8)}</div>`).join('')}</div>
+  </div>`;
+}
+
+// ══════════════════════════════════════════════════════════════════════════════
+// ⚡ ENERGÍA / 😊 ÁNIMO DEL DÍA (1 a 5) + ✍️ UNA LÍNEA POR DÍA, y 🔍 cruces: qué te hace bien
+// curInsc.animo['AAAA-MM-DD'] = {e:1-5, a:1-5} · curInsc.diario['AAAA-MM-DD'] = 'texto'
+// ══════════════════════════════════════════════════════════════════════════════
+const AN_EMO=['😫','😕','😐','🙂','🤩'];
+function anDia(ds){return (curInsc.animo||{})[ds]||{};}
+function anSet(ds,k,v){
+  curInsc.animo=curInsc.animo||{};const o=curInsc.animo[ds]=curInsc.animo[ds]||{};
+  if(o[k]===v)delete o[k];else o[k]=v;            // tocar el mismo lo borra
+  if(!Object.keys(o).length)delete curInsc.animo[ds];
+  saveProgress();anRefrescar(ds);
+}
+function diarioSet(ds,txt){
+  curInsc.diario=curInsc.diario||{};const t=String(txt||'').trim().slice(0,300);
+  if(t)curInsc.diario[ds]=t;else delete curInsc.diario[ds];
+  saveProgress();toast(t?'✍️ Guardado':'Borrado');
+}
+function anRefrescar(ds){
+  ['anHoyBox'].forEach(id=>{const el=document.getElementById(id);if(el)el.innerHTML=anCheckinHTML(today(),true);});
+  const mo=document.getElementById('pMoCalDay');if(mo&&mo.style.display!=='none')showPortalCalDayModal(ds);
+}
+function anFila(ds,k,ico,lbl){
+  const v=anDia(ds)[k];
+  return `<div style="display:flex;align-items:center;gap:6px;margin-bottom:5px"><span style="font-size:11.5px;min-width:72px;color:var(--muted)">${ico} ${lbl}</span>
+    ${AN_EMO.map((e,i)=>`<button onclick="anSet('${ds}','${k}',${i+1})" title="${i+1}" style="width:32px;height:32px;border-radius:9px;border:1.5px solid ${v===i+1?'var(--gold)':'var(--border)'};background:${v===i+1?'rgba(201,168,76,.18)':'transparent'};font-size:16px;cursor:pointer;opacity:${v&&v!==i+1?.45:1}">${e}</button>`).join('')}</div>`;
+}
+// check-in del día (en General) o del día elegido (en el detalle)
+function anCheckinHTML(ds,compacto){
+  const txt=(curInsc.diario||{})[ds]||'';
+  const cuerpo=`${anFila(ds,'e','⚡','Energía')}${anFila(ds,'a','😊','Ánimo')}
+    <div style="display:flex;gap:6px;margin-top:4px"><input id="diarioIn_${ds}" value="${hdEsc(txt)}" placeholder="✍️ ¿Qué fue lo mejor de ${ds===today()?'hoy':'este día'}?" onchange="diarioSet('${ds}',this.value)" style="flex:1;min-width:0;padding:7px 9px;border-radius:8px;border:1px solid var(--border);background:var(--card);color:var(--text);font-size:12px"></div>`;
+  if(!compacto)return `<div style="font-size:10px;font-weight:700;color:var(--muted);margin:12px 0 7px;text-transform:uppercase;letter-spacing:1px">⚡ Cómo estuviste</div><div style="padding:8px 10px;background:var(--card2);border-radius:8px">${cuerpo}</div>`;
+  return `<div style="background:var(--card2);border:1px solid var(--border);border-radius:12px;padding:12px 14px;margin-bottom:14px">
+    <div style="font-size:13px;font-weight:800;color:var(--gl);margin-bottom:8px">¿Cómo estás hoy?</div>${cuerpo}</div>`;
+}
+// 🔍 cruces: promedio de energía/ánimo los días que pasa X contra los que no
+function anCruces(){
+  const A=curInsc.animo||{};const dias=Object.keys(A).filter(d=>A[d]&&(A[d].e||A[d].a));
+  if(dias.length<7)return {faltan:7-dias.length,lista:[]};
+  const {AK,AIN}=areasMapas();const ht=curInsc.habTrack||{},S=curInsc.sueno||{},meta=(typeof sueMeta==='function'?sueMeta():7.5)*60;
+  const factores=[];
+  AK.forEach(k=>factores.push({txt:`hacés ${AIN[k]}`,si:d=>!!(ht[d]&&ht[d][k])}));
+  factores.push({txt:`dormís ${String(meta/60).replace('.',',')} h o más`,si:d=>S[d]&&S[d].min>=meta,solo:d=>!!(S[d]&&S[d].min)});
+  (curInsc.foco||[]).forEach(f=>factores.push({txt:`hacés 🎯 ${hdEsc(f.nombre)}`,si:d=>hdGet(d,f.area).some(x=>grupoDe(f.area,x.t).k==='foco:'+f.id)}));
+  const out=[];
+  [['e','⚡ energía'],['a','😊 ánimo']].forEach(([m,lbl])=>{
+    const D=dias.filter(d=>A[d][m]);
+    factores.forEach(fa=>{
+      const base=fa.solo?D.filter(fa.solo):D;
+      const si=base.filter(fa.si),no=base.filter(d=>!fa.si(d));
+      if(si.length<3||no.length<3)return;
+      const p=a=>a.reduce((s,d)=>s+A[d][m],0)/a.length;
+      const ps=p(si),pn=p(no);
+      out.push({lbl,txt:fa.txt,ps,pn,dif:ps-pn,n:si.length+no.length});
+    });
+  });
+  const vistos=new Set();
+  return {faltan:0,lista:out.filter(x=>{const k=x.lbl+x.ps.toFixed(2)+x.pn.toFixed(2);if(vistos.has(k))return false;vistos.add(k);return true;}).filter(x=>Math.abs(x.dif)>=0.3).sort((a,b)=>Math.abs(b.dif)-Math.abs(a.dif)).slice(0,6),dias:dias.length};
+}
+function anCrucesHTML(){
+  const A=curInsc.animo||{};const dias=Object.keys(A).filter(d=>A[d]&&(A[d].e||A[d].a)).sort();
+  const c=anCruces();const f=n=>n.toFixed(1).replace('.',',');
+  const l30=lastNDays(30)[0],d30=dias.filter(d=>d>=l30);
+  const prom=k=>{const v=d30.map(d=>A[d][k]).filter(Boolean);return v.length?v.reduce((s,x)=>s+x,0)/v.length:null;};
+  const pe=prom('e'),pa=prom('a');
+  // últimos 14 días: puntitos de energía
+  const d14=lastNDays(14);
+  const puntos=d14.map(d=>{const v=(A[d]||{}).e;return `<div style="flex:1;text-align:center" title="${fmtDate(d)}${v?': energía '+v:''}"><div style="font-size:14px;line-height:1">${v?AN_EMO[v-1]:'·'}</div><div style="font-size:8.5px;color:var(--muted)">${+d.slice(8)}</div></div>`;}).join('');
+  return `<div style="background:var(--card2);border:1px solid var(--border);border-radius:12px;padding:14px;margin-bottom:14px">
+    <div style="font-size:14px;font-weight:800;color:var(--gl);margin-bottom:6px">🔍 Qué te hace bien</div>
+    <div style="font-size:11.5px;color:var(--muted);margin-bottom:8px">${pe!=null?`Últimos 30 días: ⚡ energía <b style="color:var(--text)">${f(pe)}</b>`:''}${pa!=null?` · 😊 ánimo <b style="color:var(--text)">${f(pa)}</b>`:''}${pe==null&&pa==null?'Marcá tu energía y ánimo cada día (en General o tocando un día).':''}</div>
+    <div style="display:flex;gap:2px;margin-bottom:10px">${puntos}</div>
+    ${c.faltan?`<div style="font-size:12px;color:var(--muted)">Con ${c.faltan} día${c.faltan===1?'':'s'} más marcado${c.faltan===1?'':'s'} empiezo a mostrarte qué te sube la energía y el ánimo.</div>`
+      :c.lista.length?c.lista.map(x=>`<div style="font-size:12.5px;line-height:1.5;padding:5px 0;border-bottom:1px solid var(--border)">${x.dif>0?'🟢':'🟠'} Los días que ${x.txt}, tu ${x.lbl} es <b>${f(x.ps)}</b> <span style="color:var(--muted)">(contra ${f(x.pn)} cuando no)</span></div>`).join('')
+      :'<div style="font-size:12px;color:var(--muted)">Todavía no aparece una diferencia clara. Seguí marcando y se va a ver.</div>'}
+  </div>`;
+}
+
+// ══════════════════════════════════════════════════════════════════════════════
+// 📲 TELEGRAM (@Avisos_jcc_bot · api/telegram.js): conectar, tu día todos los días 21:00 y resumen cada 21 días
+// ══════════════════════════════════════════════════════════════════════════════
+var _tg={estado:null,cargando:false,link:'',error:''};
+async function tgLlamar(accion){
+  const r=await fetch('/api/telegram',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({accion,email:curSer?.email||'',code:curInsc?.code||'',inscId:curInsc?.id})});
+  const j=await r.json().catch(()=>({ok:false,error:'El servidor no respondió ('+r.status+')'}));
+  if(!j.ok)throw new Error(j.error||'Error');return j;
+}
+async function tgEstado(){try{const j=await tgLlamar('estado');_tg.estado=j.vinculado;}catch(e){_tg.error=e.message;}tgRender();}
+async function tgConectar(){
+  _tg.cargando=true;_tg.error='';tgRender();
+  try{const j=await tgLlamar('vincular');_tg.link=j.link;window.open(j.link,'_blank');}catch(e){_tg.error=e.message;}
+  _tg.cargando=false;tgRender();
+}
+async function tgProbar(){try{await tgLlamar('probar');toast('📲 Te lo mandé a Telegram');}catch(e){toast('⚠️ '+e.message);}}
+async function tgDesconectar(){if(!confirm('¿Desconectar Telegram? Dejás de recibir tu día y los resúmenes.'))return;try{await tgLlamar('desvincular');_tg.estado=false;}catch(e){toast('⚠️ '+e.message);}tgRender();}
+function tgRender(){
+  const el=document.getElementById('tgBox');if(!el||!curInsc)return;
+  if(_tg.estado===null&&!_tg.cargando){_tg.cargando=true;tgLlamar('estado').then(j=>{_tg.estado=j.vinculado;}).catch(e=>{_tg.error=e.message;_tg.estado=false;}).finally(()=>{_tg.cargando=false;tgRender();});}
+  const b='padding:8px 14px;border-radius:9px;font-size:12px;font-weight:700;cursor:pointer';
+  const err=_tg.error?`<div style="font-size:12px;color:#F87171;margin-top:8px">⚠️ ${hdEsc(_tg.error)}</div>`:'';
+  const ejemplos=`<div style="font-size:11.5px;color:var(--muted);line-height:1.7;margin-top:8px">Respondele al bot y se anota acá:<br>
+    <i>dormí 7:30, energía 4, ánimo 5, gym 60, lo mejor: …</i><br>
+    <i>palabra: confianza</i> · <i>aprendizaje: …</i> · <i>gratitud: …</i> · <i>nota: …</i> · <i>ayer meditación 20</i></div>`;
+  if(_tg.estado){
+    el.innerHTML=`<div style="background:var(--card2);border:1px solid #29A9EB55;border-radius:14px;padding:14px">
+      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+        <div style="flex:1;min-width:180px"><div style="font-size:15px;font-weight:800;color:#29A9EB">📲 Telegram conectado</div>
+          <div style="font-size:11.5px;color:var(--muted)">Todos los días a las 21:00 te llega tu día · cada 21 días un resumen</div></div>
+        <button onclick="tgProbar()" style="${b};border:1px solid #29A9EB;background:transparent;color:#29A9EB">Mandarme mi día ahora</button>
+        <button onclick="tgDesconectar()" style="${b};border:1px solid var(--border);background:transparent;color:var(--muted);font-weight:400">Desconectar</button></div>
+      ${ejemplos}${err}</div>`;
+    return;
+  }
+  el.innerHTML=`<div style="background:var(--card2);border:1px solid var(--border);border-radius:14px;padding:14px">
+    <div style="font-size:15px;font-weight:800;color:#29A9EB;margin-bottom:4px">📲 Conectá Telegram</div>
+    <div style="font-size:12.5px;color:var(--muted);line-height:1.6;margin-bottom:10px">Todos los días a las 21:00 te llega tu día (hábitos, foco, sueño, energía) y cada 21 días un resumen. Y lo que le respondas al bot se anota solo acá.</div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+      <button onclick="tgConectar()" ${_tg.cargando?'disabled':''} style="${b};border:none;background:#29A9EB;color:#fff">${_tg.cargando?'⏳ Un momento…':'📲 Conectar Telegram'}</button>
+      ${_tg.link?`<span style="font-size:11.5px;color:var(--muted)">Se abrió Telegram: tocá <b>Iniciar</b>. ¿No se abrió? <a href="${hdEsc(_tg.link)}" target="_blank" rel="noopener" style="color:#29A9EB">Abrilo acá</a></span>
+        <button onclick="_tg.estado=null;tgRender()" style="${b};border:1px solid var(--border);background:transparent;color:var(--text);font-weight:400">Ya lo conecté</button>`:''}
+    </div>${ejemplos}${err}</div>`;
+}
+
+// ══════════════════════════════════════════════════════════════════════════════
+// 📓 REGISTRO DEL DÍA: palabra, aprendizaje, gratitud, nota (desde el portal o el bot)
+// curInsc.registro['AAAA-MM-DD'] = [{tipo, texto, hora, src, id}] · lo mejor del día sigue en curInsc.diario
+// ══════════════════════════════════════════════════════════════════════════════
+const REG_T={palabra:['🔤','Palabra'],aprendizaje:['💡','Aprendizaje'],gratitud:['🙏','Gratitud'],nota:['📝','Nota'],mejor:['✨','Lo mejor']};
+var _regFiltro='todo';
+function regDia(ds){return ((curInsc.registro||{})[ds]||[]).filter(x=>x&&x.tipo!=='mejor');}
+function regAgregar(ds){
+  const tipo=document.getElementById('regTipo_'+ds)?.value||'nota',txt=(document.getElementById('regTxt_'+ds)?.value||'').trim();
+  if(!txt){toast('Escribí algo');return;}
+  const ahora=new Date();
+  curInsc.registro=curInsc.registro||{};(curInsc.registro[ds]=curInsc.registro[ds]||[]).push({tipo,texto:txt.slice(0,1000),hora:String(ahora.getHours()).padStart(2,'0')+':'+String(ahora.getMinutes()).padStart(2,'0'),src:'portal',id:'rp'+Date.now().toString(36)});
+  saveProgress();hdRefrescar(ds);toast(REG_T[tipo][0]+' Guardado');
+}
+function regBorrar(ds,id){
+  const l=(curInsc.registro||{})[ds];if(!l)return;
+  curInsc.registro[ds]=l.filter(x=>x.id!==id);if(!curInsc.registro[ds].length)delete curInsc.registro[ds];
+  saveProgress();hdRefrescar(ds);
+}
+function regModalHTML(ds){
+  const L=regDia(ds);
+  return `<div style="font-size:10px;font-weight:700;color:var(--muted);margin:12px 0 7px;text-transform:uppercase;letter-spacing:1px">📓 Registro del día</div>
+   <div style="padding:8px 10px;background:var(--card2);border-radius:8px">
+    ${L.map(x=>`<div style="display:flex;gap:6px;font-size:12px;padding:4px 0;border-bottom:1px solid var(--border)"><span>${(REG_T[x.tipo]||REG_T.nota)[0]}</span><span style="flex:1;white-space:pre-wrap">${hdEsc(x.texto)}</span><span style="font-size:10px;color:var(--muted)">${x.hora||''}${x.src==='telegram'?' 📲':''}</span><button onclick="regBorrar('${ds}','${x.id}')" title="Quitar" style="background:none;border:none;color:var(--muted);cursor:pointer;font-size:14px;line-height:1">×</button></div>`).join('')}
+    <div style="display:flex;gap:5px;margin-top:6px">
+      <select id="regTipo_${ds}" style="padding:5px 6px;border-radius:7px;border:1px solid var(--border);background:var(--card);color:var(--text);font-size:11.5px">${['palabra','aprendizaje','gratitud','nota'].map(t=>`<option value="${t}">${REG_T[t][0]} ${REG_T[t][1]}</option>`).join('')}</select>
+      <input id="regTxt_${ds}" placeholder="Escribí…" onkeydown="if(event.key==='Enter')regAgregar('${ds}')" style="flex:1;min-width:0;padding:5px 8px;border-radius:7px;border:1px solid var(--border);background:var(--card);color:var(--text);font-size:12px">
+      <button onclick="regAgregar('${ds}')" style="padding:5px 10px;border-radius:7px;border:1px solid var(--gold);background:rgba(201,168,76,.15);color:var(--gl);font-size:12px;font-weight:700;cursor:pointer">+</button></div>
+   </div>`;
+}
+function regSetFiltro(t){_regFiltro=t;_regVer=30;regPintar();}
+var _regPer='todo',_regBusca='',_regVer=30;
+function regSetPer(p){_regPer=p;_regVer=30;regPintar();}
+function regBuscar(v){_regBusca=String(v||'').trim();_regVer=30;regPintar(true);}
+function regPintar(mantenerFoco){
+  const el=document.getElementById('regResumenBox');if(!el)return;
+  el.innerHTML=regResumenHTML(true);
+  if(mantenerFoco){const inp=document.getElementById('regBuscaIn');if(inp){inp.focus();inp.setSelectionRange(inp.value.length,inp.value.length);}}
+}
+// palabras con sentido para "lo que más se repite"
+const REG_VACIAS=new Set(['para','pero','como','cuando','porque','sobre','desde','hasta','entre','donde','todo','toda','todos','todas','este','esta','esto','estos','estas','ese','esa','eso','muy','mas','más','hoy','ayer','dia','día','fue','era','soy','estoy','estar','tengo','tener','hacer','hice','algo','nada','cada','otra','otro','mismo','misma','bien','mal','solo','sólo','también','tambien','siempre','nunca','ahora','después','despues','antes','mucho','mucha','poco','poca','que','qué','con','sin','los','las','una','uno','del','por','les','nos','mis','sus','tus','ser','sea','hay','han','fui','iba','voy','vez','veces','mejor','peor']);
+// 📓 Mi registro (Resumen): TODO lo anotado, con período, búsqueda y lo que más se repite. No se borra nunca.
+function regResumenHTML(soloInterior){
+  const R=curInsc.registro||{},D=curInsc.diario||{};
+  const nrm=t=>String(t||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+  const PER={'30':['30 días',lastNDays(30)[0]],'90':['90 días',lastNDays(90)[0]],'365':['Último año',lastNDays(365)[0]],'todo':['Todo','0000']};
+  const desde=(PER[_regPer]||PER.todo)[1];
+  const busca=nrm(_regBusca);
+  const todosDias=[...new Set([...Object.keys(R),...Object.keys(D)])].sort().reverse();
+  const itemsDe=d=>[...(D[d]?[{tipo:'mejor',texto:D[d]}]:[]),...((R[d]||[]).filter(x=>x&&x.tipo!=='mejor'))];
+  const filtra=l=>l.filter(x=>(_regFiltro==='todo'||x.tipo===_regFiltro)&&(!busca||nrm(x.texto).includes(busca)));
+  const dias=todosDias.filter(d=>d>=desde&&filtra(itemsDe(d)).length);
+  const total=dias.reduce((s,d)=>s+filtra(itemsDe(d)).length,0);
+  const cuenta=t=>todosDias.filter(d=>d>=desde).reduce((s,d)=>s+itemsDe(d).filter(x=>x.tipo===t).length,0);
+  // lo que más se repite en el período (sin la búsqueda), para ver patrones
+  const frec=new Map();
+  todosDias.filter(d=>d>=desde).forEach(d=>itemsDe(d).filter(x=>_regFiltro==='todo'||x.tipo===_regFiltro).forEach(x=>{
+    new Set(String(x.texto).toLowerCase().split(/[^a-záéíóúñü]+/).filter(w=>w.length>=4&&!REG_VACIAS.has(w))).forEach(w=>frec.set(w,(frec.get(w)||0)+1));
+  }));
+  const top=[...frec].filter(([,n])=>n>=2).sort((a,b)=>b[1]-a[1]).slice(0,14);
+  const btn=(on,fn,l,c)=>`<button onclick="${fn}" style="padding:3px 9px;border-radius:14px;border:1px solid ${on?(c||'var(--gold)'):'var(--border)'};background:${on?'rgba(201,168,76,.15)':'transparent'};color:${on?'var(--gl)':'var(--muted)'};font-size:10.5px;cursor:pointer">${l}</button>`;
+  const resaltar=t=>{const e=hdEsc(t);if(!busca)return e;
+    const n=nrm(t);let out='',k=0,p;while((p=n.indexOf(busca,k))>=0){out+=hdEsc(t.slice(k,p))+'<mark style="background:rgba(201,168,76,.35);color:inherit;border-radius:3px">'+hdEsc(t.slice(p,p+busca.length))+'</mark>';k=p+busca.length;}return out+hdEsc(t.slice(k));};
+  const lista=dias.slice(0,_regVer).map(d=>`<div style="padding:6px 0;border-bottom:1px solid var(--border)">
+      <div style="font-size:11px;color:var(--muted);text-transform:capitalize;margin-bottom:2px;cursor:pointer" onclick="showPortalCalDayModal('${d}')">${fmtDateLong(d)} ${d.slice(0,4)!==today().slice(0,4)?d.slice(0,4):''}</div>
+      ${filtra(itemsDe(d)).map(x=>`<div style="font-size:12.5px;line-height:1.5">${(REG_T[x.tipo]||REG_T.nota)[0]} ${resaltar(x.texto)}</div>`).join('')}</div>`).join('');
+  const interior=`
+    <div style="display:flex;justify-content:space-between;align-items:baseline;gap:6px;flex-wrap:wrap;margin-bottom:6px">
+      <div style="font-size:14px;font-weight:800;color:var(--gl)">📓 Mi registro</div>
+      <div style="font-size:11px;color:var(--muted)">${total} ${total===1?'anotación':'anotaciones'} en ${dias.length} día${dias.length===1?'':'s'}${todosDias.length?' · desde '+fmtDate(todosDias[todosDias.length-1])+' '+todosDias[todosDias.length-1].slice(0,4):''}</div></div>
+    <div style="display:flex;gap:5px;flex-wrap:wrap;margin-bottom:6px">${Object.entries(PER).map(([k,[l]])=>btn(_regPer===k,"regSetPer('"+k+"')",l)).join('')}</div>
+    <div style="display:flex;gap:5px;flex-wrap:wrap;margin-bottom:8px">${btn(_regFiltro==='todo',"regSetFiltro('todo')",'Todo')}${Object.entries(REG_T).map(([k,[i,l]])=>btn(_regFiltro===k,"regSetFiltro('"+k+"')",i+' '+l+' ('+cuenta(k)+')')).join('')}</div>
+    <input id="regBuscaIn" value="${hdEsc(_regBusca)}" placeholder="🔎 Buscar en todo tu registro (ej: confianza, miedo, playa)" oninput="regBuscar(this.value)" style="width:100%;box-sizing:border-box;padding:8px 10px;border-radius:9px;border:1px solid var(--border);background:var(--card);color:var(--text);font-size:12.5px;margin-bottom:8px">
+    ${top.length&&!busca?`<div style="font-size:11px;color:var(--muted);margin-bottom:4px">Lo que más se repite</div><div style="display:flex;gap:5px;flex-wrap:wrap;margin-bottom:10px">${top.map(([w,n])=>`<button onclick="document.getElementById('regBuscaIn').value='${w}';regBuscar('${w}')" style="padding:2px 9px;border-radius:12px;border:1px solid var(--border);background:var(--card);color:var(--text);font-size:${Math.min(14,10.5+n*0.4)}px;cursor:pointer">${hdEsc(w)} <span style="color:var(--muted);font-size:10px">${n}</span></button>`).join('')}</div>`:''}
+    ${busca?`<div style="font-size:11.5px;color:var(--muted);margin-bottom:6px">«${hdEsc(_regBusca)}» aparece en ${dias.length} día${dias.length===1?'':'s'} · <a href="#" onclick="document.getElementById('regBuscaIn').value='';regBuscar('');return false" style="color:var(--gl)">limpiar</a></div>`:''}
+    ${lista||`<div style="font-size:12px;color:var(--muted)">${todosDias.length?'Nada para mostrar con este filtro.':'Todavía no hay nada anotado. Tocá un día o escribile al bot de Telegram: <i>palabra: …</i>, <i>aprendizaje: …</i>'}</div>`}
+    ${dias.length>_regVer?`<button onclick="_regVer+=30;regPintar()" style="margin-top:8px;padding:6px 14px;border-radius:8px;border:1px solid var(--border);background:transparent;color:var(--muted);font-size:12px;cursor:pointer">Ver más (${dias.length-_regVer} días)</button>`:''}`;
+  if(soloInterior)return interior;
+  return `<div id="regResumenBox" style="background:var(--card2);border:1px solid var(--border);border-radius:12px;padding:14px;margin-bottom:14px">${interior}</div>`;
+}
+// lo que anotó el bot mientras el portal estaba abierto (data.tgLog): se suma antes de guardar para no pisarlo
+function tgAplicarLog(srv){
+  const log=(srv&&srv.tgLog)||[];const visto=+curInsc.tgVisto||0;let n=0;
+  log.filter(e=>e.ts>visto).forEach(e=>(e.ops||[]).forEach(op=>{
+    n++;
+    if(op.c==='act'){curInsc.habDet=curInsc.habDet||{};const o=curInsc.habDet[op.d]=curInsc.habDet[op.d]||{};const l=o[op.a]=o[op.a]||[];if(!l.some(x=>x.id===op.v.id))l.push(op.v);curInsc.habTrack=curInsc.habTrack||{};(curInsc.habTrack[op.d]=curInsc.habTrack[op.d]||{})[op.a]=true;}
+    else if(op.c==='sueno'){curInsc.sueno=curInsc.sueno||{};curInsc.sueno[op.d]=op.v;}
+    else if(op.c==='animo'){curInsc.animo=curInsc.animo||{};(curInsc.animo[op.d]=curInsc.animo[op.d]||{})[op.k]=op.v;}
+    else if(op.c==='diario'){curInsc.diario=curInsc.diario||{};curInsc.diario[op.d]=op.v;}
+    else if(op.c==='reg'){curInsc.registro=curInsc.registro||{};const l=curInsc.registro[op.d]=curInsc.registro[op.d]||[];if(!l.some(x=>x.id===op.v.id))l.push(op.v);}
+  }));
+  if(log.length)curInsc.tgVisto=Math.max(visto,...log.map(e=>e.ts));
+  curInsc.tgLog=log;
+  return n;
+}
+async function tgTraerCambios(){
+  if(!_sb||!curInsc)return;
+  try{const {data}=await _sb.from('inscripciones').select('data').eq('id',curInsc.id).single();if(data&&tgAplicarLog(data.data)){gcalRefrescarVista();toast('📲 Se sumó lo que anotaste en Telegram');}}catch(e){}
+}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')tgTraerCambios();});
+
 // ── Áreas: las 4 base + las extra del programa (curProg.areasExtra, se definen en el admin → Programas) ──
 const AREAS_BASE=[['espiritual','🌀','Espiritual','#8B5CF6'],['mental','🧠','Mental','#3B82F6'],['fisica','💪','Física','#10B981'],['social','🤝','Social','#F59E0B']];
 const AK4=AREAS_BASE.map(a=>a[0]);
@@ -2743,6 +3157,9 @@ function renderResumen(){
 
   return `<div>
     ${hdTiempoHTML()}
+    ${suenoHTML()}
+    ${anCrucesHTML()}
+    ${regResumenHTML()}
     ${buildHabProgCardsHTML(true)}
     <div style="font-size:10px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:1px;margin-bottom:12px;margin-top:18px">Estadísticas — últimos 90 días</div>
 
@@ -2845,6 +3262,9 @@ function showPortalCalDayModal(ds){
     </div>
     <div style="font-size:10px;font-weight:700;color:var(--muted);margin-bottom:7px;text-transform:uppercase;letter-spacing:1px">H — Hábitos</div>
     ${rowsH}
+    ${sueModalHTML(ds)}
+    ${anCheckinHTML(ds,false)}
+    ${regModalHTML(ds)}
     <div style="font-size:10px;font-weight:700;color:var(--muted);margin:12px 0 7px;text-transform:uppercase;letter-spacing:1px">D — Desafíos</div>
     ${rowsD}
   </div>`;
@@ -2855,6 +3275,20 @@ function showPortalCalDayModal(ds){
 // ⏱ DETALLE DE HÁBITOS: qué actividad fue y cuánto tiempo
 // curInsc.habDet[día][área] = [{t:'Gimnasio', min:60, h:'18:30', src:'cal'|'manual', id}]
 // ══════════════════════════════════════════════════════════════════════════════
+// ✓ automático: si en el detalle del día hay una actividad del área, el hábito queda hecho.
+// curInsc.habOff['día|área'] = lo desmarcaste a mano aunque tenga actividades → se respeta.
+function habAutoMarcar(guardar){
+  if(!curInsc)return 0;
+  const off=curInsc.habOff||{};let n=0;
+  curInsc.habTrack=curInsc.habTrack||{};
+  Object.entries(curInsc.habDet||{}).forEach(([d,o])=>Object.entries(o||{}).forEach(([a,l])=>{
+    if(!(l||[]).length||off[d+'|'+a])return;
+    const t=curInsc.habTrack[d]=curInsc.habTrack[d]||{};
+    if(!t[a]){t[a]=true;n++;}
+  }));
+  if(n&&guardar)saveProgress();
+  return n;
+}
 function hdGet(ds,a){return ((curInsc.habDet||{})[ds]||{})[a]||[];}
 function hdMin(ds,a){return hdGet(ds,a).reduce((s,x)=>s+(+x.min||0),0);}
 function fmtMin(m){m=Math.round(+m||0);if(!m)return '';const h=Math.floor(m/60),r=m%60;return h?(h+'h'+(r?' '+r+'m':'')):r+' min';}
@@ -2899,6 +3333,7 @@ function hdAgregar(ds,a){
   curInsc.habTrack=curInsc.habTrack||{};curInsc.habTrack[ds]=curInsc.habTrack[ds]||{};
   curInsc.habTrack[ds][a]=true;
   if(curInsc.calIgnorar)delete curInsc.calIgnorar[ds+'|'+a];
+  if(curInsc.habOff)delete curInsc.habOff[ds+'|'+a];
   saveProgress();hdRefrescar(ds);
   toast('✓ '+(t||'Hábito')+(min>0?' · '+fmtMin(min):''));
 }
@@ -3014,6 +3449,10 @@ function portalToggleHab(area,dateStr){
   if(!curInsc.habTrack)curInsc.habTrack={};
   if(!curInsc.habTrack[dateStr])curInsc.habTrack[dateStr]={};
   curInsc.habTrack[dateStr][area]=!curInsc.habTrack[dateStr][area];
+  // si tiene actividades en el detalle y lo desmarcás, queda desmarcado (no se vuelve a marcar solo)
+  curInsc.habOff=curInsc.habOff||{};
+  if(curInsc.habTrack[dateStr][area])delete curInsc.habOff[dateStr+'|'+area];
+  else if(hdGet(dateStr,area).length)curInsc.habOff[dateStr+'|'+area]=true;
   // si vino del calendario y lo desmarcás, no se vuelve a marcar solo
   if(curInsc.calMarcas&&curInsc.calMarcas[dateStr]&&curInsc.calMarcas[dateStr][area]){
     curInsc.calIgnorar=curInsc.calIgnorar||{};

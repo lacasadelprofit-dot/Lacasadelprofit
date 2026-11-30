@@ -59,6 +59,10 @@
     {
       "path": "/api/cal-sync",
       "schedule": "20 9 * * *"
+    },
+    {
+      "path": "/api/telegram",
+      "schedule": "0 0 * * *"
     }
   ],
   "functions": {
@@ -73,6 +77,9 @@
     },
     "api/cal-sync.js": {
       "maxDuration": 30
+    },
+    "api/telegram.js": {
+      "maxDuration": 60
     }
   }
 }
