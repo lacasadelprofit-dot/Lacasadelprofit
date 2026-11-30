@@ -1100,6 +1100,7 @@ function _renderGeneral(){
 
   document.getElementById('mainContent').innerHTML=`
     ${checkHTML}
+    <div id="focoBoxG">${focoBoxHTML(true)}</div>
 
     ${sems.length?`<div class="gv2-semana" style="border-left-color:${col}">
       <div class="gv2-sem-lbl">📍 Tu semana actual</div>
@@ -2098,6 +2099,7 @@ function renderHabitosTab(){
       </div>
       <button onclick="renderHabitosForm(true)" style="padding:5px 11px;border-radius:8px;border:1px solid var(--border);background:transparent;color:var(--muted);font-size:11px;cursor:pointer">✏️ Editar</button>
     </div>
+    <div id="focoBox">${focoBoxHTML(false)}</div>
     <div id="pCalSubNav" style="display:flex;gap:6px;margin-bottom:14px;flex-wrap:wrap">
       <button id="pcaltab_sem" onclick="switchPortalCalView('sem')" style="padding:6px 16px;border-radius:8px;border:1px solid var(--border);background:transparent;color:var(--muted);font-size:12px;font-weight:600;cursor:pointer">📆 Semanal</button>
       <button id="pcaltab_mes" onclick="switchPortalCalView('mes')" style="padding:6px 16px;border-radius:8px;border:1px solid var(--border);background:transparent;color:var(--muted);font-size:12px;font-weight:600;cursor:pointer">📅 Mensual</button>
@@ -2113,7 +2115,7 @@ function renderHabitosTab(){
 // ══════════════════════════════════════════════════════════════════════════════
 // 📅 GOOGLE CALENDAR → hábitos marcados solos (api/cal-sync, tabla privada calendario_conexiones)
 // ══════════════════════════════════════════════════════════════════════════════
-const GC_AREAS=[['espiritual','🌀','Espiritual','#8B5CF6'],['mental','🧠','Mental','#3B82F6'],['fisica','💪','Física','#10B981'],['social','🤝','Social','#F59E0B']];
+function gcAreas(){return areasTodas();} // las 4 base + las extra del programa
 var _gc={cargando:false,error:'',info:null}; // var: launchApp puede correr antes de esta línea
 const gcEsc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 async function gcalLlamar(accion,extra={}){
@@ -2142,9 +2144,10 @@ function gcalAplicar(j){
     curInsc.habDet=nuevo;
   }
   curInsc.calMarcas=j.calMarcas||curInsc.calMarcas||{};
+  if(j.calHist)curInsc.calHist=j.calHist;
   curInsc.calSync=j.calSync;curInsc.calConectado=true;
   const idx=allInscList.findIndex(i=>i.id===curInsc.id);
-  if(idx>=0){allInscList[idx]={...allInscList[idx],habTrack:curInsc.habTrack,habDet:curInsc.habDet||{},calMarcas:curInsc.calMarcas,calSync:curInsc.calSync,calConectado:true};try{localStorage.setItem('pp_all_insc',JSON.stringify(allInscList));}catch(e){}}
+  if(idx>=0){allInscList[idx]={...allInscList[idx],habTrack:curInsc.habTrack,habDet:curInsc.habDet||{},calHist:curInsc.calHist||{},calMarcas:curInsc.calMarcas,calSync:curInsc.calSync,calConectado:true};try{localStorage.setItem('pp_all_insc',JSON.stringify(allInscList));}catch(e){}}
 }
 function gcalRefrescarVista(){
   if(curTab==='general')renderGeneral();
@@ -2177,7 +2180,7 @@ async function gcalDesconectar(){
 }
 function gcalGuardarClaves(){
   curInsc.calClaves=curInsc.calClaves||{};
-  GC_AREAS.forEach(([k])=>{const v=(document.getElementById('gcalK_'+k)?.value||'').split(',').map(x=>x.trim()).filter(Boolean);curInsc.calClaves[k]=v;});
+  gcAreas().forEach(([k])=>{const v=(document.getElementById('gcalK_'+k)?.value||'').split(',').map(x=>x.trim()).filter(Boolean);curInsc.calClaves[k]=v;});
   saveProgress(()=>gcalSincronizar());
   toast('Palabras guardadas, leyendo el calendario…');
 }
@@ -2188,7 +2191,7 @@ function gcalAsignar(i,area){
   const actuales=Array.isArray(curInsc.calClaves[area])&&curInsc.calClaves[area].length?curInsc.calClaves[area]:(_gc.info?.claves?.[area]||[]);
   curInsc.calClaves[area]=[...new Set([...actuales,t.titulo.trim().toLowerCase().slice(0,40)])];
   saveProgress(()=>gcalSincronizar());
-  toast('Listo: ese evento ahora cuenta como '+GC_AREAS.find(a=>a[0]===area)[2]);
+  toast('Listo: ese evento ahora cuenta como '+gcAreas().find(a=>a[0]===area)[2]);
 }
 function gcalRender(){
   const el=document.getElementById('gcalBox');if(!el||!curInsc)return;
@@ -2222,16 +2225,16 @@ function gcalRender(){
     ${err}
     <div style="font-size:12px;font-weight:700;margin:10px 0 6px">Palabras que buscan en el título del evento <span style="font-weight:400;color:var(--muted)">(separadas por coma)</span></div>
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:8px">
-      ${GC_AREAS.map(([k,ico,l,c])=>{const man=Array.isArray(curInsc.calClaves?.[k])?curInsc.calClaves[k].join(', '):'';return `<label style="font-size:11px;color:${c};font-weight:700">${ico} ${l}
+      ${gcAreas().map(([k,ico,l,c])=>{const man=Array.isArray(curInsc.calClaves?.[k])?curInsc.calClaves[k].join(', '):'';return `<label style="font-size:11px;color:${c};font-weight:700">${ico} ${l}
         <input id="gcalK_${k}" value="${gcEsc(man)}" placeholder="${gcEsc((claves[k]||[]).join(', ')||'ej: yoga, medit')}" style="width:100%;margin-top:3px;padding:7px 9px;border-radius:8px;border:1px solid var(--border);background:var(--card);color:var(--text);font-size:12px"></label>`;}).join('')}
     </div>
     <div style="display:flex;justify-content:flex-end;margin-top:8px"><button onclick="gcalGuardarClaves()" style="padding:7px 14px;border-radius:8px;border:none;background:var(--gold);color:#111;font-weight:800;font-size:12px;cursor:pointer">Guardar palabras</button></div>
     ${det.length?`<div style="font-size:12px;font-weight:700;margin:12px 0 6px">✓ Lo que se marcó desde tu calendario</div>
-      ${det.map(d=>{const a=GC_AREAS.find(x=>x[0]===d.area);return `<div style="display:flex;gap:8px;font-size:12px;padding:4px 0;border-bottom:1px solid var(--border)"><span style="color:var(--muted);min-width:52px">${fmtDate(d.dia)}</span><span style="color:${a[3]}">${a[1]}</span><span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${gcEsc(d.titulo)}</span>${d.min?`<span style="color:${a[3]};font-weight:700">${fmtMin(d.min)}</span>`:''}</div>`;}).join('')}`:''}
+      ${det.map(d=>{const a=gcAreas().find(x=>x[0]===d.area);return `<div style="display:flex;gap:8px;font-size:12px;padding:4px 0;border-bottom:1px solid var(--border)"><span style="color:var(--muted);min-width:52px">${fmtDate(d.dia)}</span><span style="color:${a[3]}">${a[1]}</span><span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${gcEsc(d.titulo)}</span>${d.min?`<span style="color:${a[3]};font-weight:700">${fmtMin(d.min)}</span>`:''}</div>`;}).join('')}`:''}
     ${sin.length?`<div style="font-size:12px;font-weight:700;margin:12px 0 2px">🤔 Eventos de esta semana que no cuentan para ningún hábito</div>
       <div style="font-size:11px;color:var(--muted);margin-bottom:6px">Si alguno es un hábito, tocá el área y desde ahora se marca solo.</div>
       ${sin.map((t,i)=>`<div style="display:flex;gap:6px;align-items:center;font-size:12px;padding:4px 0;border-bottom:1px solid var(--border)"><span style="color:var(--muted);min-width:52px">${fmtDate(t.dia)}</span><span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${gcEsc(t.titulo)}</span>
-        ${GC_AREAS.map(([k,ico,l,c])=>`<button onclick="gcalAsignar(${i},'${k}')" title="Cuenta como ${l}" style="width:28px;height:28px;border-radius:7px;border:1px solid ${c}55;background:transparent;cursor:pointer;font-size:13px">${ico}</button>`).join('')}</div>`).join('')}`:''}
+        ${gcAreas().map(([k,ico,l,c])=>`<button onclick="gcalAsignar(${i},'${k}')" title="Cuenta como ${l}" style="width:28px;height:28px;border-radius:7px;border:1px solid ${c}55;background:transparent;cursor:pointer;font-size:13px">${ico}</button>`).join('')}</div>`).join('')}`:''}
     <div style="font-size:10.5px;color:var(--muted);margin-top:10px">Solo se marcan eventos que ya pasaron. Si desmarcás algo que vino del calendario, no se vuelve a marcar.</div>`,'rgba(201,168,76,.35)');
 }
 
@@ -2372,19 +2375,22 @@ function saveHabitosElegidos(){
   renderHabitosTab();
 }
 
+function portalSemanaDeHoy(){
+  if(!curInsc||!curInsc.fechaInicio)return 0;
+  const ini=new Date(curInsc.fechaInicio.slice(0,10)+'T12:00:00'),hoy=new Date();hoy.setHours(12,0,0,0);
+  return Math.floor(Math.round((hoy-ini)/864e5)/7); // puede ser negativa: semanas antes del programa
+}
 function initPortalCal(){
   if(curInsc){
-    if(curInsc.fechaInicio){
-      const d=new Date(curInsc.fechaInicio+'T12:00:00');
-      _pCalYear=d.getFullYear();_pCalMonth=d.getMonth();
-    } else {
-      _pCalYear=new Date().getFullYear();_pCalMonth=new Date().getMonth();
-    }
-    let semIdx=0;
-    if(curInsc.fechaInicio){const ini=new Date(curInsc.fechaInicio+'T12:00:00');const dias=Math.floor((new Date()-ini)/(1000*60*60*24));semIdx=Math.max(0,Math.floor(dias/7));}
-    _pCalWeek=semIdx;
+    const h=new Date();_pCalYear=h.getFullYear();_pCalMonth=h.getMonth();
+    _pCalWeek=portalSemanaDeHoy();
   }
   switchPortalCalView(_pCalView);
+}
+function portalCalHoy(){
+  const h=new Date();_pCalYear=h.getFullYear();_pCalMonth=h.getMonth();_pCalWeek=portalSemanaDeHoy();
+  const c=document.getElementById('pCalViewContainer');
+  if(c){if(_pCalView==='mes')c.innerHTML=renderPortalCalMensual();else if(_pCalView==='sem')c.innerHTML=renderPortalCalSemanal();}
 }
 
 function switchPortalCalView(view){
@@ -2403,11 +2409,134 @@ function switchPortalCalView(view){
   else container.innerHTML=renderPortalCalSemanal();
 }
 
+// ══════════════════════════════════════════════════════════════════════════════
+// 🎯 MI FOCO: actividades fijas por área con una meta (veces u horas, por semana o por mes)
+// curInsc.foco = [{id, area, nombre, claves:[...], meta:{cant, unidad:'veces'|'horas', periodo:'semana'|'mes'}}]
+// Las palabras (o la raíz del nombre) sirven para reconocer la actividad en el calendario y en lo cargado a mano.
+// ══════════════════════════════════════════════════════════════════════════════
+const P_VACIAS=new Set(['para','con','una','uno','los','las','del','por','que','cada','dia','dias','minutos','min','hacer','mis','tus','sus','mas','menos','veces','semana','antes','despues','sin','todo','todos','diario','diaria','clase','sesion']);
+const pNorm=s=>String(s||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'');
+const pRaices=s=>pNorm(s).split(/[^a-z0-9ñ]+/).filter(w=>w.length>=4&&!P_VACIAS.has(w)).map(w=>w.slice(0,5));
+function focoClaves(f){
+  const pal=(Array.isArray(f.claves)?f.claves:String(f.claves||'').split(',')).map(x=>pNorm(x).trim()).filter(x=>x.length>=3);
+  return pal.length?pal:pRaices(f.nombre);
+}
+function focoDe(area,titulo){
+  const t=pNorm(titulo);
+  return (curInsc.foco||[]).find(f=>f&&f.area===area&&focoClaves(f).some(k=>t.includes(k)))||null;
+}
+// grupo de una actividad: su foco, o si no, la raíz de la primera palabra con sentido ("Gimnasio con Pedro" → "gimna")
+function grupoDe(area,titulo){
+  const f=focoDe(area,titulo);
+  if(f)return {k:'foco:'+f.id,label:f.nombre,foco:true};
+  const r=pRaices(titulo);
+  return {k:r[0]||pNorm(titulo).trim().slice(0,20)||'otro',label:null,foco:false};
+}
+function focoInicioPeriodo(periodo){
+  const d=new Date();d.setHours(12,0,0,0);
+  if(periodo==='mes')d.setDate(1);else d.setDate(d.getDate()-((d.getDay()+6)%7)); // lunes
+  return d.toISOString().slice(0,10);
+}
+function focoAvance(f){
+  const desde=focoInicioPeriodo(f.meta?.periodo),hoy=today();let veces=0,min=0;
+  Object.entries(curInsc.habDet||{}).forEach(([d,o])=>{
+    if(d<desde||d>hoy)return;
+    ((o||{})[f.area]||[]).forEach(x=>{const g=grupoDe(f.area,x.t);if(g.k==='foco:'+f.id){veces++;min+=(+x.min||0);}});
+  });
+  const meta=+f.meta?.cant||0,horas=f.meta?.unidad==='horas';
+  const valor=horas?min/60:veces;
+  return {veces,min,meta,horas,pct:meta?Math.min(100,Math.round(valor/meta*100)):0,ok:meta&&valor>=meta};
+}
+var _focoEditando=false,_focoBorrador=null;
+function focoBoxHTML(compacto){
+  const {AC,AI,AN}=areasMapas();
+  const F=(curInsc.foco||[]).filter(f=>f&&f.nombre);
+  if(_focoEditando&&!compacto)return focoEditorHTML();
+  if(!F.length)return `<div style="background:var(--card2);border:1px dashed var(--gold);border-radius:14px;padding:14px;margin-bottom:14px;display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+      <div style="flex:1;min-width:200px"><div style="font-size:14px;font-weight:800;color:var(--gl)">🎯 Mi foco</div><div style="font-size:12px;color:var(--muted)">Elegí las actividades en las que te enfocás y una meta para cada una. Se cuentan solas desde tu calendario o lo que cargás.</div></div>
+      <button onclick="focoAbrirEditor()" style="padding:8px 14px;border-radius:9px;border:none;background:var(--gold);color:#111;font-weight:800;font-size:12px;cursor:pointer">Elegir mi foco</button></div>`;
+  const filas=F.map(f=>{const a=focoAvance(f),c=AC[f.area]||'var(--gold)';
+    const val=a.horas?fmtMin(a.min)||'0':a.veces;
+    const metaTxt=a.meta?(a.horas?a.meta+' h':a.meta+(a.meta===1?' vez':' veces'))+(f.meta?.periodo==='mes'?' este mes':' esta semana'):'';
+    return `<div style="padding:7px 0;border-bottom:1px solid var(--border)">
+      <div style="display:flex;justify-content:space-between;gap:8px;font-size:12.5px;margin-bottom:4px">
+        <span><span title="${hdEsc(AN[f.area]||'')}">${AI[f.area]||'⭐'}</span> <b>${hdEsc(f.nombre)}</b></span>
+        <span style="color:${a.ok?'#10B981':c};font-weight:700">${a.ok?'✓ ':''}${val}${metaTxt?` <span style="color:var(--muted);font-weight:400">/ ${metaTxt}</span>`:''}</span></div>
+      ${a.meta?`<div style="background:var(--border);border-radius:20px;height:6px;overflow:hidden"><div style="background:${a.ok?'#10B981':c};height:100%;width:${a.pct}%;transition:.5s"></div></div>`:''}
+    </div>`;}).join('');
+  return `<div style="background:var(--card2);border:1px solid rgba(201,168,76,.35);border-radius:14px;padding:14px;margin-bottom:14px">
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px">
+      <div style="font-size:14px;font-weight:800;color:var(--gl)">🎯 Mi foco</div>
+      <button onclick="focoAbrirEditor()" style="padding:4px 10px;border-radius:8px;border:1px solid var(--border);background:transparent;color:var(--muted);font-size:11px;cursor:pointer">✏️ Editar</button></div>
+    ${filas}</div>`;
+}
+function focoAbrirEditor(){
+  _focoEditando=true;_focoBorrador=JSON.parse(JSON.stringify(curInsc.foco||[]));
+  if(!_focoBorrador.length)_focoBorrador.push({id:'f'+Date.now().toString(36),area:'fisica',nombre:'',claves:[],meta:{cant:3,unidad:'veces',periodo:'semana'}});
+  if(curTab!=='habitos')switchTab('habitos');else focoPintar();
+}
+function focoPintar(){
+  const el=document.getElementById('focoBox');if(el)el.innerHTML=focoBoxHTML(false);
+  const eg=document.getElementById('focoBoxG');if(eg)eg.innerHTML=focoBoxHTML(true);
+}
+function focoEditorHTML(){
+  const L=areasTodas();const B=_focoBorrador||[];
+  const inp='padding:6px 8px;border-radius:7px;border:1px solid var(--border);background:var(--card);color:var(--text);font-size:12px';
+  const filas=B.map((f,i)=>`<div style="background:var(--card);border:1px solid var(--border);border-radius:10px;padding:9px;margin-bottom:7px">
+      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px">
+        <select onchange="_focoBorrador[${i}].area=this.value" style="${inp}">${L.map(a=>`<option value="${a[0]}"${f.area===a[0]?' selected':''}>${a[1]} ${hdEsc(a[2])}</option>`).join('')}</select>
+        <input value="${hdEsc(f.nombre||'')}" placeholder="Actividad (ej: Gimnasio)" onchange="_focoBorrador[${i}].nombre=this.value" style="${inp};flex:1;min-width:140px">
+        <button onclick="_focoBorrador.splice(${i},1);focoPintar()" title="Quitar" style="${inp};cursor:pointer">✕</button></div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;font-size:11.5px;color:var(--muted)">
+        Meta <input type="number" min="0" step="0.5" value="${f.meta?.cant??''}" onchange="_focoBorrador[${i}].meta=_focoBorrador[${i}].meta||{};_focoBorrador[${i}].meta.cant=+this.value||0" style="${inp};width:64px">
+        <select onchange="_focoBorrador[${i}].meta=_focoBorrador[${i}].meta||{};_focoBorrador[${i}].meta.unidad=this.value" style="${inp}"><option value="veces"${f.meta?.unidad!=='horas'?' selected':''}>veces</option><option value="horas"${f.meta?.unidad==='horas'?' selected':''}>horas</option></select>
+        por <select onchange="_focoBorrador[${i}].meta=_focoBorrador[${i}].meta||{};_focoBorrador[${i}].meta.periodo=this.value" style="${inp}"><option value="semana"${f.meta?.periodo!=='mes'?' selected':''}>semana</option><option value="mes"${f.meta?.periodo==='mes'?' selected':''}>mes</option></select>
+      </div>
+      <input value="${hdEsc((Array.isArray(f.claves)?f.claves:[]).join(', '))}" placeholder="Palabras para reconocerla en el calendario (opcional, ej: gym, gimnasio, pesas)" onchange="_focoBorrador[${i}].claves=this.value.split(',').map(x=>x.trim()).filter(Boolean)" style="${inp};width:100%;margin-top:6px;box-sizing:border-box">
+    </div>`).join('');
+  return `<div style="background:var(--card2);border:1px solid var(--gold);border-radius:14px;padding:14px;margin-bottom:14px">
+    <div style="font-size:14px;font-weight:800;color:var(--gl);margin-bottom:4px">🎯 Mi foco</div>
+    <div style="font-size:11.5px;color:var(--muted);margin-bottom:10px">Las actividades en las que te enfocás, con su meta. Si no ponés palabras, se reconocen por el nombre ("Meditar" encuentra "Meditación").</div>
+    ${filas}
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px">
+      <button onclick="_focoBorrador.push({id:'f'+Date.now().toString(36),area:'${L[0][0]}',nombre:'',claves:[],meta:{cant:3,unidad:'veces',periodo:'semana'}});focoPintar()" style="padding:7px 12px;border-radius:8px;border:1px solid var(--border);background:transparent;color:var(--text);font-size:12px;cursor:pointer">➕ Agregar actividad</button>
+      <span style="flex:1"></span>
+      <button onclick="_focoEditando=false;focoPintar()" style="padding:7px 12px;border-radius:8px;border:1px solid var(--border);background:transparent;color:var(--muted);font-size:12px;cursor:pointer">Cancelar</button>
+      <button onclick="focoGuardar()" style="padding:7px 14px;border-radius:8px;border:none;background:var(--gold);color:#111;font-weight:800;font-size:12px;cursor:pointer">Guardar foco</button>
+    </div></div>`;
+}
+function focoGuardar(){
+  curInsc.foco=(_focoBorrador||[]).filter(f=>String(f.nombre||'').trim()).map(f=>({id:f.id||('f'+Date.now().toString(36)),area:f.area,nombre:String(f.nombre).trim().slice(0,40),claves:(f.claves||[]).slice(0,10),meta:{cant:+f.meta?.cant||0,unidad:f.meta?.unidad==='horas'?'horas':'veces',periodo:f.meta?.periodo==='mes'?'mes':'semana'}}));
+  _focoEditando=false;
+  // si tiene el calendario conectado, se vuelve a leer para reconocer las actividades nuevas
+  saveProgress(()=>{if(curInsc.calConectado&&typeof gcalSincronizar==='function')gcalSincronizar(true);});
+  focoPintar();
+  const c=document.getElementById('pCalViewContainer');if(c&&_pCalView==='res')c.innerHTML=renderResumen();
+  toast('🎯 Foco guardado');
+}
+
+// ── Áreas: las 4 base + las extra del programa (curProg.areasExtra, se definen en el admin → Programas) ──
+const AREAS_BASE=[['espiritual','🌀','Espiritual','#8B5CF6'],['mental','🧠','Mental','#3B82F6'],['fisica','💪','Física','#10B981'],['social','🤝','Social','#F59E0B']];
+const AK4=AREAS_BASE.map(a=>a[0]);
+function areasTodas(){
+  const extra=((curProg&&curProg.areasExtra)||[]).filter(a=>a&&a.key&&!AK4.includes(a.key)).map(a=>[a.key,a.ico||'⭐',a.nombre||a.key,a.col||'#D4A72C']);
+  return [...AREAS_BASE,...extra];
+}
+function areasMapas(){
+  const L=areasTodas();const m=i=>Object.fromEntries(L.map(a=>[a[0],a[i]]));
+  return {AK:L.map(a=>a[0]),AC:m(3),AI:m(1),AN:m(2),AIN:Object.fromEntries(L.map(a=>[a[0],a[1]+' '+a[2]]))};
+}
+// nombre a mostrar en la fila del área: el hábito elegido o, si no tiene, el nombre del área
+function areaHabNombre(k){
+  const h=curInsc&&curInsc.habitosElegidos&&curInsc.habitosElegidos[k];
+  if(h&&(h.nom||h.nombre))return h.nom||h.nombre;
+  const a=areasTodas().find(x=>x[0]===k);return a?a[2]:k;
+}
+
 function renderPortalCalMensual(){
   if(!curInsc||!curProg)return'';
   const col=curProg.col||'#C9A84C';
-  const AC={espiritual:'#8B5CF6',mental:'#3B82F6',fisica:'#10B981',social:'#F59E0B'};
-  const AK=['espiritual','mental','fisica','social'];
+  const {AK,AC}=areasMapas();
   const habTrack=curInsc.habTrack||{};const desTrack=curInsc.desTrack||{};
   const iniStr=curInsc.fechaInicio||'';
   let endDate=curInsc.fechaFin||'';
@@ -2434,12 +2563,12 @@ function renderPortalCalMensual(){
     const sesInfo=sesInfoMap[ds];
     const sesComp=sesInfo&&(sesInfo.estado||'').toLowerCase().includes('comp');
     const hdots=AK.map(k=>`<div style="width:5px;height:5px;border-radius:50%;background:${hd[k]?AC[k]:'var(--border)'};flex-shrink:0"></div>`).join('');
-    const ddots=AK.map(k=>`<div style="width:5px;height:5px;border-radius:50%;background:${dd[k]?AC[k]:'var(--border)'};flex-shrink:0"></div>`).join('');
-    const border=isIni?`2px solid ${col}`:isFin?'2px solid rgba(239,68,68,.7)':isToday?`1px solid ${col}`:'1px solid var(--border)';
-    const bg=isIni?col+'18':isFin?'rgba(239,68,68,.07)':isToday?col+'11':'var(--card)';
-    const numCol=isIni?col:isFin?'#EF4444':isToday?col:'var(--muted)';
+    const ddots=AK4.map(k=>`<div style="width:5px;height:5px;border-radius:50%;background:${dd[k]?AC[k]:'var(--border)'};flex-shrink:0"></div>`).join('');
+    const border=isToday?`2px solid ${col}`:isIni?`2px solid ${col}`:isFin?'2px dashed rgba(239,68,68,.6)':'1px solid var(--border)';
+    const bg=isToday?col+'22':isIni?col+'18':isFin?'rgba(239,68,68,.05)':'var(--card)';
+    const numCol=isToday?col:isIni?col:isFin?'#EF4444':'var(--muted)';
     cells+=`<div onclick="portalCalDayClick('${ds}')" style="cursor:pointer;border:${border};border-radius:8px;padding:4px 3px;background:${bg};min-height:62px;position:relative;transition:.15s">
-      <div style="font-size:10px;font-weight:${isToday||isIni||isFin?700:400};color:${numCol};margin-bottom:2px">${d}</div>
+      <div style="font-size:10px;font-weight:${isToday||isIni||isFin?700:400};color:${numCol};margin-bottom:2px">${d}${isToday?' <span style="font-size:8px;font-weight:800;background:${col};color:#111;border-radius:4px;padding:0 3px;vertical-align:1px">HOY</span>':''}</div>
       ${sesInfo?`<div style="position:absolute;top:2px;right:3px;font-size:7px;font-weight:800;color:${sesComp?'#10B981':col};background:${sesComp?'rgba(16,185,129,.2)':col+'33'};border-radius:3px;padding:1px 3px">${sesComp?'✓':'🤝'}</div>`:''}
       <div style="display:flex;gap:2px;margin-bottom:2px;align-items:center"><span style="font-size:6px;color:var(--muted);width:7px;flex-shrink:0">H</span>${hdots}</div>
       <div style="display:flex;gap:2px;align-items:center"><span style="font-size:6px;color:var(--muted);width:7px;flex-shrink:0">D</span>${ddots}</div>
@@ -2455,7 +2584,7 @@ function renderPortalCalMensual(){
     </div>`:''}
     <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px">
       <button onclick="portalCalNavMonth(-1)" style="background:var(--card2);border:1px solid var(--border);border-radius:7px;color:var(--text);padding:4px 10px;cursor:pointer">‹</button>
-      <div style="font-weight:700;color:var(--gl)">${mNames[month]} ${year}</div>
+      <div style="text-align:center"><div style="font-weight:700;color:var(--gl)">${mNames[month]} ${year}</div>${(year===new Date().getFullYear()&&month===new Date().getMonth())?'':'<button onclick="portalCalHoy()" style="margin-top:4px;padding:2px 10px;border-radius:12px;border:1px solid var(--gold);background:transparent;color:var(--gl);font-weight:700;font-size:10.5px;cursor:pointer">Hoy</button>'}</div>
       <button onclick="portalCalNavMonth(1)" style="background:var(--card2);border:1px solid var(--border);border-radius:7px;color:var(--text);padding:4px 10px;cursor:pointer">›</button>
     </div>
     <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:8px;align-items:center;font-size:10px;color:var(--muted)">
@@ -2475,12 +2604,13 @@ function renderPortalCalMensual(){
 function renderPortalCalSemanal(){
   if(!curInsc||!curProg)return'';
   const col=curProg.col||'#C9A84C';
-  const AC={espiritual:'#8B5CF6',mental:'#3B82F6',fisica:'#10B981',social:'#F59E0B'};
-  const AI={espiritual:'🌀',mental:'🧠',fisica:'💪',social:'🤝'};
-  const AK=['espiritual','mental','fisica','social'];
+  const {AK,AC,AI}=areasMapas();
+  
+  
   const habTrack=curInsc.habTrack||{};const desTrack=curInsc.desTrack||{};
   const semIdx=_pCalWeek||0;
   const _wd=getWeekDates(semIdx);
+  const esHoy=semIdx===portalSemanaDeHoy();
   const wStart=_wd.start||new Date();
   const days=[];for(let i=0;i<7;i++){const d=new Date(wStart);d.setDate(d.getDate()+i);days.push(d);}
   const _DN=['Dom','Lun','Mar','Mié','Jue','Vie','Sáb'];
@@ -2489,7 +2619,7 @@ function renderPortalCalSemanal(){
   const habByArea={},desByArea={};
   (sem.habitos||[]).forEach(h=>{if(h.area&&!habByArea[h.area])habByArea[h.area]=h;});
   (sem.desafios||[]).forEach(d=>{if(d.area&&!desByArea[d.area])desByArea[d.area]=d;});
-  const dayHdrs=days.map(d=>{const ds=d.toISOString().split('T')[0];const isToday=ds===todayStr;return `<div style="text-align:center;font-size:10px;font-weight:${isToday?800:600};color:${isToday?col:'var(--muted)'}"><div>${_DN[d.getDay()]}</div><div style="font-size:12px;color:${isToday?col:'var(--text)'}">${d.getDate()}</div></div>`;}).join('');
+  const dayHdrs=days.map(d=>{const ds=d.toISOString().split('T')[0];const isToday=ds===todayStr;return `<div style="text-align:center;font-size:10px;font-weight:${isToday?800:600};color:${isToday?col:'var(--muted)'}"><div>${isToday?'HOY':_DN[d.getDay()]}</div><div style="font-size:12px;${isToday?`background:${col};color:#111;border-radius:50%;width:22px;height:22px;line-height:22px;margin:1px auto 0`:'color:var(--text)'}">${d.getDate()}</div></div>`;}).join('');
   const habRows=AK.map(k=>{
     const hab=habByArea[k];
     const btns=days.map(d=>{const ds=d.toISOString().split('T')[0];const done=habTrack[ds]&&habTrack[ds][k];return `<div style="display:flex;justify-content:center"><button onclick="portalToggleHab('${k}','${ds}')" style="width:32px;height:32px;border-radius:50%;border:1.5px solid ${done?AC[k]:'var(--border)'};background:${done?AC[k]+'33':'transparent'};cursor:pointer;font-size:13px;color:${done?AC[k]:'var(--muted)'};transition:.15s">${done?'✓':''}</button></div>`;}).join('');
@@ -2501,7 +2631,7 @@ function renderPortalCalSemanal(){
     return `<div style="background:var(--card2);border-radius:10px;padding:10px;margin-bottom:7px">
       <div style="display:flex;align-items:center;gap:8px;margin-bottom:7px">
         <div style="width:9px;height:9px;border-radius:50%;background:${AC[k]};flex-shrink:0"></div>
-        <div style="flex:1;font-size:12px;font-weight:600;color:var(--text)">${AI[k]} ${hab?(hab.nombre||hab.nom):(curInsc.habitosElegidos&&curInsc.habitosElegidos[k]?(curInsc.habitosElegidos[k].nombre||curInsc.habitosElegidos[k].nom):'Hábito '+k)}</div>
+        <div style="flex:1;font-size:12px;font-weight:600;color:var(--text)">${AI[k]} ${hab?(hab.nombre||hab.nom):(curInsc.habitosElegidos&&curInsc.habitosElegidos[k]?(curInsc.habitosElegidos[k].nombre||curInsc.habitosElegidos[k].nom):areaHabNombre(k))}</div>
         ${minSem?`<div style="font-size:10px;color:${AC[k]};font-weight:700">⏱ ${fmtMin(minSem)}</div>`:''}
         <div style="font-size:10px;color:${AC[k]};font-weight:700">${doneCnt}/7</div>
       </div>
@@ -2510,7 +2640,7 @@ function renderPortalCalSemanal(){
       <div style="background:var(--border);border-radius:20px;height:3px;overflow:hidden"><div style="background:${AC[k]};height:100%;width:${Math.round(doneCnt/7*100)}%;border-radius:20px;transition:.3s"></div></div>
     </div>`;
   }).join('');
-  const desRows=AK.map(k=>{
+  const desRows=AK4.map(k=>{
     const des=desByArea[k];
     const btns=days.map(d=>{const ds=d.toISOString().split('T')[0];const done=desTrack[ds]&&desTrack[ds][k];return `<div style="display:flex;justify-content:center"><button onclick="portalToggleDes('${k}','${ds}')" style="width:32px;height:32px;border-radius:6px;border:1.5px solid ${done?AC[k]:'var(--border)'};background:${done?AC[k]+'33':'transparent'};cursor:pointer;font-size:13px;color:${done?AC[k]:'var(--muted)'};transition:.15s">${done?'✓':''}</button></div>`;}).join('');
     const doneCnt=days.filter(d=>desTrack[d.toISOString().split('T')[0]]&&desTrack[d.toISOString().split('T')[0]][k]).length;
@@ -2525,11 +2655,11 @@ function renderPortalCalSemanal(){
     </div>`;
   }).join('');
   const wLabel=`${days[0].getDate()}/${days[0].getMonth()+1} – ${days[6].getDate()}/${days[6].getMonth()+1}/${days[6].getFullYear()}`;
-  const sLabel=`Semana ${semIdx+1}${sem.titulo?' · '+sem.titulo:''}`;
+  const sLabel=semIdx<0?'Antes del programa':`Semana ${semIdx+1}${sem.titulo?' · '+sem.titulo:''}`;
   return `<div>
     <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px">
       <button onclick="portalCalNavWeek(-1)" style="background:var(--card2);border:1px solid var(--border);border-radius:7px;color:var(--text);padding:4px 10px;cursor:pointer">‹</button>
-      <div style="text-align:center"><div style="font-weight:700;color:var(--gl);font-size:13px">${sLabel}</div><div style="font-size:10px;color:var(--muted)">${wLabel}</div></div>
+      <div style="text-align:center"><div style="font-weight:700;color:var(--gl);font-size:13px">${sLabel}</div><div style="font-size:10px;color:var(--muted)">${wLabel}</div>${esHoy?'':'<button onclick="portalCalHoy()" style="margin-top:4px;padding:2px 10px;border-radius:12px;border:1px solid var(--gold);background:transparent;color:var(--gl);font-weight:700;font-size:10.5px;cursor:pointer">Hoy</button>'}</div>
       <button onclick="portalCalNavWeek(1)" style="background:var(--card2);border:1px solid var(--border);border-radius:7px;color:var(--text);padding:4px 10px;cursor:pointer">›</button>
     </div>
     <div style="display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin-bottom:10px">${dayHdrs}</div>
@@ -2541,9 +2671,9 @@ function renderPortalCalSemanal(){
 function renderResumen(){
   if(!curInsc||!curProg)return'';
   const col=curProg.col||'#C9A84C';
-  const AC={espiritual:'#8B5CF6',mental:'#3B82F6',fisica:'#10B981',social:'#F59E0B'};
-  const AI={espiritual:'🌀 Espiritual',mental:'🧠 Mental',fisica:'💪 Física',social:'🤝 Social'};
-  const AK=['espiritual','mental','fisica','social'];
+  const {AK,AC,AIN:AI}=areasMapas();
+  
+  
   const habTrack=curInsc.habTrack||{};
   const days90=lastNDays(90);
 
@@ -2552,7 +2682,7 @@ function renderResumen(){
   const activeDays=days90.filter(ds=>AK.some(k=>habTrack[ds]&&habTrack[ds][k])).length;
   let totalDone=0;
   days90.forEach(ds=>{AK.forEach(k=>{if(habTrack[ds]&&habTrack[ds][k])totalDone++;});});
-  const adherencia=Math.round(totalDone/(days90.length*4)*100);
+  const adherencia=Math.round(totalDone/(days90.length*AK.length)*100);
 
   // Per-area
   const areaStats=AK.map(k=>{
@@ -2675,15 +2805,15 @@ function portalCalNavMonth(dir){
   const c=document.getElementById('pCalViewContainer');if(c)c.innerHTML=renderPortalCalMensual();
 }
 function portalCalNavWeek(dir){
-  _pCalWeek=Math.max(0,(_pCalWeek||0)+dir);
+  _pCalWeek=(_pCalWeek||0)+dir;
   const c=document.getElementById('pCalViewContainer');if(c)c.innerHTML=renderPortalCalSemanal();
 }
 function portalCalDayClick(ds){showPortalCalDayModal(ds);}
 function showPortalCalDayModal(ds){
   const col=curProg&&curProg.col?curProg.col:'#C9A84C';
-  const AC={espiritual:'#8B5CF6',mental:'#3B82F6',fisica:'#10B981',social:'#F59E0B'};
-  const AI={espiritual:'🌀',mental:'🧠',fisica:'💪',social:'🤝'};
-  const AK=['espiritual','mental','fisica','social'];
+  const {AK,AC,AI}=areasMapas();
+  
+  
   if(!curInsc.habTrack)curInsc.habTrack={};if(!curInsc.desTrack)curInsc.desTrack={};
   const hd=curInsc.habTrack[ds]||{};const dd=curInsc.desTrack[ds]||{};
   let semIdx=0;
@@ -2695,12 +2825,12 @@ function showPortalCalDayModal(ds){
   const rowsH=AK.map(k=>`<div style="padding:7px 10px;background:var(--card2);border-radius:8px;margin-bottom:5px">
    <div style="display:flex;align-items:center;gap:10px">
     <div style="width:9px;height:9px;border-radius:50%;background:${AC[k]};flex-shrink:0"></div>
-    <div style="flex:1;font-size:12px;color:var(--text)">${AI[k]} ${habByArea[k]?(habByArea[k].nombre||habByArea[k].nom):(curInsc.habitosElegidos&&curInsc.habitosElegidos[k]?(curInsc.habitosElegidos[k].nombre||curInsc.habitosElegidos[k].nom):k)}${hdMin(ds,k)?` <span style="color:${AC[k]};font-weight:700">· ${fmtMin(hdMin(ds,k))}</span>`:''}</div>
+    <div style="flex:1;font-size:12px;color:var(--text)">${AI[k]} ${habByArea[k]?(habByArea[k].nombre||habByArea[k].nom):(curInsc.habitosElegidos&&curInsc.habitosElegidos[k]?(curInsc.habitosElegidos[k].nombre||curInsc.habitosElegidos[k].nom):areaHabNombre(k))}${hdMin(ds,k)?` <span style="color:${AC[k]};font-weight:700">· ${fmtMin(hdMin(ds,k))}</span>`:''}</div>
     <button onclick="portalToggleHab('${k}','${ds}')" style="padding:3px 12px;border-radius:20px;border:1px solid ${hd[k]?AC[k]:'var(--border)'};background:${hd[k]?AC[k]+'22':'transparent'};color:${hd[k]?AC[k]:'var(--muted)'};font-size:11px;font-weight:600;cursor:pointer">${hd[k]?'✅ Hecho':'Marcar'}</button>
    </div>
    ${hdDetalleHTML(ds,k,AC[k])}
   </div>`).join('');
-  const rowsD=AK.map(k=>`<div style="display:flex;align-items:center;gap:10px;padding:7px 10px;background:var(--card2);border-radius:8px;margin-bottom:5px">
+  const rowsD=AK4.map(k=>`<div style="display:flex;align-items:center;gap:10px;padding:7px 10px;background:var(--card2);border-radius:8px;margin-bottom:5px">
     <div style="width:9px;height:9px;border-radius:4px;background:${AC[k]};flex-shrink:0"></div>
     <div style="flex:1;font-size:12px;color:var(--text)">${AI[k]} ${desByArea[k]?(desByArea[k].texto||desByArea[k].nom||k):k}</div>
     <button onclick="portalToggleDes('${k}','${ds}')" style="padding:3px 12px;border-radius:20px;border:1px solid ${dd[k]?AC[k]:'var(--border)'};background:${dd[k]?AC[k]+'22':'transparent'};color:${dd[k]?AC[k]:'var(--muted)'};font-size:11px;font-weight:600;cursor:pointer">${dd[k]?'✅ Hecho':'Marcar'}</button>
@@ -2732,6 +2862,7 @@ const hdEsc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':
 // actividades que ya usaste en esa área (para elegir rápido)
 function hdSugeridas(a){
   const m=new Map();
+  (curInsc.foco||[]).filter(f=>f&&f.area===a&&f.nombre).forEach(f=>m.set(f.nombre.toLowerCase(),f.nombre));
   Object.values(curInsc.habDet||{}).forEach(o=>((o||{})[a]||[]).forEach(x=>{const k=(x.t||'').trim();if(k)m.set(k.toLowerCase(),k);}));
   const h=curInsc.habitosElegidos&&curInsc.habitosElegidos[a];const hn=h&&(h.nom||h.nombre);if(hn)m.set(hn.toLowerCase(),hn);
   return [...m.values()].slice(0,15);
@@ -2781,46 +2912,100 @@ function hdBorrar(ds,a,i){
 }
 // resumen de tiempo: por área y por actividad, entre dos fechas
 function hdResumen(desde,hasta){
-  const AK=['espiritual','mental','fisica','social'];const out={};
+  const {AK}=areasMapas();const out={};
   AK.forEach(a=>out[a]={min:0,veces:0,act:new Map()});
   Object.entries(curInsc.habDet||{}).forEach(([d,o])=>{
     if(d<desde||d>hasta)return;
     AK.forEach(a=>((o||{})[a]||[]).forEach(x=>{
       const r=out[a];r.min+=(+x.min||0);r.veces++;
-      const k=(x.t||'Hábito').trim().toLowerCase();
-      const v=r.act.get(k)||{t:(x.t||'Hábito').trim(),min:0,veces:0,conMin:0};
-      v.min+=(+x.min||0);v.veces++;if(x.min)v.conMin++;r.act.set(k,v);
+      const g=grupoDe(a,x.t||'Hábito');
+      const v=r.act.get(g.k)||{t:g.label,foco:g.foco,min:0,veces:0,conMin:0,titulos:new Map()};
+      v.min+=(+x.min||0);v.veces++;if(x.min)v.conMin++;
+      const tt=(x.t||'Hábito').trim();v.titulos.set(tt,(v.titulos.get(tt)||0)+1);r.act.set(g.k,v);
     }));
   });
   return out;
 }
-var _hdPer='inicio'; // período del bloque ⏱: 7 | 30 | inicio | 365
+var _hdPer='inicio'; // período del bloque ⏱: 7 | 30 | inicio | 365 | AAAA | todo
 function hdSetPer(p){_hdPer=p;const c=document.getElementById('pCalViewContainer');if(c&&_pCalView==='res')c.innerHTML=renderResumen();}
+// suma al resultado de hdResumen el historial resumido por mes de años anteriores (curInsc.calHist)
+function hdSumarHist(out,filtroMes){
+  Object.entries(curInsc.calHist||{}).forEach(([mes,areas])=>{
+    if(!filtroMes(mes))return;
+    Object.entries(areas||{}).forEach(([a,o])=>{
+      const r=out[a];if(!r)return;r.min+=o.min||0;r.veces+=o.veces||0;
+      Object.values(o.act||{}).forEach(x=>{const g=grupoDe(a,x.t);const v=r.act.get(g.k)||{t:g.label,foco:g.foco,min:0,veces:0,conMin:0,titulos:new Map()};v.min+=x.min||0;v.veces+=x.veces||0;v.conMin+=x.conMin||0;v.titulos.set(x.t,(v.titulos.get(x.t)||0)+(x.veces||1));r.act.set(g.k,v);});
+    });
+  });
+  return out;
+}
+// minutos por área en cada mes ('AAAA-MM'), juntando detalle diario + historial
+// nombre del grupo: el título más repetido; si empatan, el más corto
+function hdEtiquetar(out){
+  Object.values(out).forEach(r=>r.act.forEach(v=>{if(!v.t){const top=[...v.titulos].sort((x,y)=>y[1]-x[1]||x[0].length-y[0].length)[0];v.t=top?top[0]:'Hábito';}}));
+  return out;
+}
+function hdMinPorMes(){
+  const m={};const add=(mes,a,min)=>{(m[mes]=m[mes]||{})[a]=(m[mes][a]||0)+(min||0);};
+  Object.entries(curInsc.habDet||{}).forEach(([d,o])=>Object.entries(o||{}).forEach(([a,l])=>(l||[]).forEach(x=>add(d.slice(0,7),a,+x.min||0))));
+  Object.entries(curInsc.calHist||{}).forEach(([mes,o])=>Object.entries(o||{}).forEach(([a,x])=>add(mes,a,x.min||0)));
+  return m;
+}
+function hdAnios(){
+  const s=new Set();Object.keys(curInsc.habDet||{}).forEach(d=>s.add(d.slice(0,4)));Object.keys(curInsc.calHist||{}).forEach(m=>s.add(m.slice(0,4)));
+  return [...s].sort().reverse();
+}
 function hdTiempoHTML(){
-  const AC={espiritual:'#8B5CF6',mental:'#3B82F6',fisica:'#10B981',social:'#F59E0B'};
-  const AI={espiritual:'🌀 Espiritual',mental:'🧠 Mental',fisica:'💪 Física',social:'🤝 Social'};
-  const AK=['espiritual','mental','fisica','social'];
+  const {AK,AC,AIN:AI}=areasMapas();
+  
+  
+  if(!Object.keys(curInsc.habDet||{}).length&&!Object.keys(curInsc.calHist||{}).length)return `<div style="background:var(--card2);border:1px solid var(--border);border-radius:12px;padding:14px;margin-bottom:14px;font-size:12px;color:var(--muted);line-height:1.6">⏱ <b style="color:var(--text)">Tiempo dedicado</b><br>Tocá un día en el calendario mensual y cargá qué hiciste y cuántos minutos, o conectá tu Google Calendar y se carga solo.</div>`;
   const hoy=today(),hace7=lastNDays(7)[0],ini=curInsc.fechaInicio||lastNDays(90)[0];
+  const anios=hdAnios();
   const PER={'7':['7 días',hace7],'30':['30 días',lastNDays(30)[0]],'inicio':['Desde el inicio',ini],'365':['Último año',lastNDays(365)[0]]};
-  const per=PER[_hdPer]||PER.inicio;
-  const sem=hdResumen(hace7,hoy),tot=hdResumen(per[1],hoy);
-  const botones=Object.entries(PER).map(([k,[l]])=>`<button onclick="hdSetPer('${k}')" style="padding:3px 9px;border-radius:14px;border:1px solid ${_hdPer===k?'var(--gold)':'var(--border)'};background:${_hdPer===k?'rgba(201,168,76,.15)':'transparent'};color:${_hdPer===k?'var(--gl)':'var(--muted)'};font-size:10.5px;cursor:pointer">${l}</button>`).join('');
+  anios.forEach(y=>PER[y]=[y,y+'-01-01',y+'-12-31']);
+  if(anios.length>1)PER.todo=['Todo','0000-01-01',hoy];
+  if(!PER[_hdPer])_hdPer='inicio';
+  const per=PER[_hdPer],hasta=per[2]||hoy;
+  const sem=hdResumen(hace7,hoy);
+  // años y "Todo" suman el historial por mes; los períodos cortos usan solo el detalle diario
+  const tot=hdResumen(per[1],hasta);
+  if(/^\d{4}$/.test(_hdPer))hdSumarHist(tot,m=>m.startsWith(_hdPer));
+  else if(_hdPer==='todo')hdSumarHist(tot,()=>true);
+  hdEtiquetar(tot);
   const totSem=AK.reduce((s,a)=>s+sem[a].min,0),totTot=AK.reduce((s,a)=>s+tot[a].min,0);
-  if(!Object.keys(curInsc.habDet||{}).length)return `<div style="background:var(--card2);border:1px solid var(--border);border-radius:12px;padding:14px;margin-bottom:14px;font-size:12px;color:var(--muted);line-height:1.6">⏱ <b style="color:var(--text)">Tiempo dedicado</b><br>Tocá un día en el calendario mensual y cargá qué hiciste y cuántos minutos, o conectá tu Google Calendar y se carga solo.</div>`;
   const maxA=Math.max(1,...AK.map(a=>tot[a].min));
+  const btn=(k,l)=>`<button onclick="hdSetPer('${k}')" style="padding:3px 9px;border-radius:14px;border:1px solid ${_hdPer===k?'var(--gold)':'var(--border)'};background:${_hdPer===k?'rgba(201,168,76,.15)':'transparent'};color:${_hdPer===k?'var(--gl)':'var(--muted)'};font-size:10.5px;cursor:pointer">${l}</button>`;
+  const botones=['7','30','inicio','365'].map(k=>btn(k,PER[k][0])).join('')+(anios.length?'<span style="width:1px;background:var(--border);margin:0 3px"></span>'+anios.map(y=>btn(y,y)).join('')+(PER.todo?btn('todo','Todo'):''):'');
+  // gráfico: un año → 12 meses; Todo → una barra por año
+  let grafico='';
+  if(/^\d{4}$/.test(_hdPer)||_hdPer==='todo'){
+    const pm=hdMinPorMes();const MES=['E','F','M','A','M','J','J','A','S','O','N','D'];
+    const cols=_hdPer==='todo'
+      ?anios.slice().reverse().map(y=>{const o={};Object.entries(pm).forEach(([m,v])=>{if(m.startsWith(y))AK.forEach(a=>o[a]=(o[a]||0)+(v[a]||0));});return {l:y,o};})
+      :MES.map((l,i)=>({l,o:pm[_hdPer+'-'+String(i+1).padStart(2,'0')]||{}}));
+    const maxC=Math.max(1,...cols.map(c=>AK.reduce((s,a)=>s+(c.o[a]||0),0)));
+    grafico=`<div style="display:flex;align-items:flex-end;gap:4px;height:110px;margin:4px 0 4px;padding-top:14px">${cols.map(c=>{const t=AK.reduce((s,a)=>s+(c.o[a]||0),0);
+      return `<div style="flex:1;display:flex;flex-direction:column;align-items:stretch;justify-content:flex-end;height:100%" title="${c.l}: ${fmtMin(t)||'0'}">
+        <div style="font-size:8.5px;color:var(--muted);text-align:center;margin-bottom:2px">${t?Math.round(t/60)+'h':''}</div>
+        <div style="display:flex;flex-direction:column-reverse;border-radius:4px 4px 0 0;overflow:hidden;height:${Math.round(t/maxC*80)}px">${AK.map(a=>c.o[a]?`<div style="background:${AC[a]};height:${c.o[a]/t*100}%"></div>`:'').join('')}</div>
+      </div>`;}).join('')}</div>
+      <div style="display:flex;gap:4px;margin-bottom:12px">${cols.map(c=>`<div style="flex:1;text-align:center;font-size:9.5px;color:var(--muted)">${c.l}</div>`).join('')}</div>`;
+  }
   return `<div style="background:var(--card2);border:1px solid var(--border);border-radius:12px;padding:14px;margin-bottom:14px">
     <div style="display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:6px;margin-bottom:10px">
       <div style="font-size:14px;font-weight:800;color:var(--gl)">⏱ Tiempo dedicado</div>
       <div style="font-size:11.5px;color:var(--muted)">${per[0]}: <b style="color:var(--text)">${fmtMin(totTot)||'0'}</b> · últimos 7 días: <b style="color:var(--text)">${fmtMin(totSem)||'0'}</b></div>
     </div>
     <div style="display:flex;gap:5px;flex-wrap:wrap;margin-bottom:12px">${botones}</div>
-    ${AK.some(a=>tot[a].veces)?'':'<div style="font-size:12px;color:var(--muted);margin-bottom:8px">Sin actividades cargadas en este período.</div>'}
+    ${grafico}
+    ${AK.some(a=>tot[a].veces)?'':'<div style="font-size:12px;color:var(--muted);margin-bottom:8px">Sin actividades en este período.</div>'}
     ${AK.map(a=>{const r=tot[a],acts=[...r.act.values()].sort((x,y)=>y.min-x.min||y.veces-x.veces);
       return `<div style="margin-bottom:12px">
         <div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:4px"><span style="font-weight:700">${AI[a]}</span>
           <span><b style="color:${AC[a]}">${fmtMin(r.min)||'—'}</b> <span style="color:var(--muted);font-size:10.5px">· ${r.veces} vez${r.veces===1?'':'es'} · esta semana ${fmtMin(sem[a].min)||'0'}</span></span></div>
         <div style="background:var(--border);border-radius:20px;height:6px;overflow:hidden;margin-bottom:5px"><div style="background:${AC[a]};height:100%;width:${Math.round(r.min/maxA*100)}%"></div></div>
-        ${acts.slice(0,5).map(v=>`<div style="display:flex;gap:8px;font-size:11.5px;padding:2px 0 2px 10px;color:var(--muted)"><span style="flex:1;color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${hdEsc(v.t)}</span><span>${v.veces}×</span><span style="min-width:56px;text-align:right;color:${AC[a]}">${fmtMin(v.min)||'—'}</span><span style="min-width:70px;text-align:right">${v.conMin?'~'+fmtMin(v.min/v.conMin)+' c/u':''}</span></div>`).join('')}
+        ${acts.slice(0,5).map(v=>`<div style="display:flex;gap:8px;font-size:11.5px;padding:2px 0 2px 10px;color:var(--muted)"><span style="flex:1;color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${v.foco?'🎯 ':''}${hdEsc(v.t)}${v.titulos&&v.titulos.size>1?` <span title="${hdEsc([...v.titulos.keys()].join(' · '))}" style="color:var(--muted);font-size:10px">+${v.titulos.size-1} parecida${v.titulos.size>2?'s':''}</span>`:''}</span><span>${v.veces}×</span><span style="min-width:56px;text-align:right;color:${AC[a]}">${fmtMin(v.min)||'—'}</span><span style="min-width:70px;text-align:right">${v.conMin?'~'+fmtMin(v.min/v.conMin)+' c/u':''}</span></div>`).join('')}
       </div>`;}).join('')}
   </div>`;
 }

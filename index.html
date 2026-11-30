@@ -1963,6 +1963,11 @@ th{background:rgba(28,26,46,.88)!important;}
   <div class="fg"><label>Descripción / ¿Qué es?</label><textarea id="pgDesc"></textarea></div>
   <div class="fg"><label>Objetivo del programa</label><textarea id="pgObj" style="min-height:50px"></textarea></div>
   <div class="fg"><label>Meta / Resultado esperado</label><textarea id="pgMeta" style="min-height:50px"></textarea></div>
+  <div class="fg"><label>🧩 Áreas extra del programa <span style="font-weight:400;color:var(--muted)">(además de 🌀 Espiritual · 🧠 Mental · 💪 Física · 🤝 Social)</span></label>
+   <div id="pgAreasLista" style="display:flex;flex-direction:column;gap:6px"></div>
+   <button type="button" class="btn btn-sm" style="margin-top:6px;align-self:flex-start" onclick="pgAreaAgregar()">➕ Agregar área</button>
+   <div style="font-size:11px;color:var(--muted);margin-top:4px">Aparecen en el portal de todos los inscriptos de este programa: para marcar el hábito, cargar tiempo, elegir su foco y leer el calendario.</div>
+  </div>
   <div class="mf">
    <button class="btn btn-s" onclick="closeModal('moProg')">Cancelar</button>
    <button class="btn btn-p" onclick="saveProg()">Guardar</button>
@@ -5652,6 +5657,8 @@ function openModal(type,id,extra){
     document.getElementById('pgDesc').value=p?p.descripcion:'';
     document.getElementById('pgObj').value=p?p.objetivo:'';
     document.getElementById('pgMeta').value=p?p.meta:'';
+    window._pgAreas=p?JSON.parse(JSON.stringify(p.areasExtra||[])):[];
+    pgAreasRender();
     // Build sesiones incluidas list
     window._pgSesInc=p?JSON.parse(JSON.stringify(p.sesionesIncluidas_v2||{})):{};
     // Populate herramienta dropdown
@@ -8170,11 +8177,45 @@ function addProgSesion(){
   if(document.getElementById('pgSesSemana'))document.getElementById('pgSesSemana').value='';
   renderProgSesInc();
 }
+/* 🧩 Áreas extra del programa (ej: 💰 Finanzas). Se guardan en programa.areasExtra = [{key,ico,nombre,col}].
+   La key se arma una sola vez desde el nombre y no cambia aunque después renombres el área
+   (el portal guarda lo marcado por key). */
+const PG_AREAS_BASE=['espiritual','mental','fisica','social'];
+function pgAreaKey(nombre,usadas){
+  let k=String(nombre||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^a-z0-9]+/g,'_').replace(/^_|_$/g,'').slice(0,24)||'area';
+  let f=k,i=2;while(PG_AREAS_BASE.includes(f)||usadas.includes(f))f=k+'_'+(i++);
+  return f;
+}
+function pgAreasRender(){
+  const el=document.getElementById('pgAreasLista');if(!el)return;
+  const L=window._pgAreas||[];
+  el.innerHTML=L.length?L.map((a,i)=>`<div style="display:flex;gap:6px;align-items:center">
+      <input value="${String(a.ico||'').replace(/"/g,'&quot;')}" placeholder="💰" onchange="window._pgAreas[${i}].ico=this.value" style="width:48px;text-align:center">
+      <input value="${String(a.nombre||'').replace(/"/g,'&quot;')}" placeholder="Ej: Acción" onchange="window._pgAreas[${i}].nombre=this.value" style="flex:1">
+      <input type="color" value="${a.col||'#D4A72C'}" onchange="window._pgAreas[${i}].col=this.value" style="width:44px;padding:2px">
+      <button type="button" class="btn btn-sm" onclick="window._pgAreas.splice(${i},1);pgAreasRender()" title="Quitar">✕</button></div>`).join('')
+    :'<div style="font-size:12px;color:var(--muted)">Sin áreas extra.</div>';
+}
+function pgAreaAgregar(){
+  window._pgAreas=window._pgAreas||[];
+  const cols=['#EF4444','#E05D8B','#2BB3A7','#E07B39','#7A8CF0','#9BC53D']; // la primera (Acción) en rojo
+  window._pgAreas.push({key:'',ico:window._pgAreas.length?'⭐':'💰',nombre:window._pgAreas.length?'':'Acción',col:cols[window._pgAreas.length%cols.length]});
+  pgAreasRender();
+}
+function pgAreasLeer(){
+  const out=[];
+  (window._pgAreas||[]).forEach(a=>{
+    const nombre=String(a.nombre||'').trim();if(!nombre)return;
+    const key=a.key||pgAreaKey(nombre,out.map(x=>x.key));
+    out.push({key,ico:String(a.ico||'⭐').trim().slice(0,4)||'⭐',nombre:nombre.slice(0,30),col:a.col||'#D4A72C'});
+  });
+  return out;
+}
 function saveProg(){
   const eid=document.getElementById('pgId').value;
   const nom=document.getElementById('pgNom').value.trim();
   if(!nom){alert('El nombre es obligatorio');return;}
-  const pgData={nombre:nom,ico:document.getElementById('pgIco').value||'📚',col:document.getElementById('pgCol').value,tipo:document.getElementById('pgTipo').value,meses:parseFloat(document.getElementById('pgMeses').value)||0,semanas_dur:parseInt(document.getElementById('pgSemanas').value)||0,precio:parseFloat(document.getElementById('pgPrecio').value)||0,moneda:document.getElementById('pgMoneda').value,descripcion:document.getElementById('pgDesc').value,objetivo:document.getElementById('pgObj').value,meta:document.getElementById('pgMeta').value,sesionesIncluidas_v2:window._pgSesInc||{}};
+  const pgData={nombre:nom,ico:document.getElementById('pgIco').value||'📚',col:document.getElementById('pgCol').value,tipo:document.getElementById('pgTipo').value,meses:parseFloat(document.getElementById('pgMeses').value)||0,semanas_dur:parseInt(document.getElementById('pgSemanas').value)||0,precio:parseFloat(document.getElementById('pgPrecio').value)||0,moneda:document.getElementById('pgMoneda').value,descripcion:document.getElementById('pgDesc').value,objetivo:document.getElementById('pgObj').value,meta:document.getElementById('pgMeta').value,sesionesIncluidas_v2:window._pgSesInc||{},areasExtra:pgAreasLeer()};
   if(eid){
     const p=programas.find(x=>x.id===eid);
     if(p)Object.assign(p,pgData); // preserves p.semanas
