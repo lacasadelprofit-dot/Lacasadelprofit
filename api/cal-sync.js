@@ -12,7 +12,8 @@
 // GET (cron diario de Vercel) → sincroniza todas las conexiones.
 //
 // Qué marca: eventos que ya pasaron en el último año (365 días, aunque sean de antes del inicio del programa),
-// cuyo título contiene alguna palabra clave del área (data.calClaves[area], o si no hay,
+// con el detalle día por día. Los años anteriores (hasta 10) se guardan resumidos por mes en data.calHist.
+// Un evento cuenta para un área si su título contiene alguna palabra clave (data.calClaves[area], o si no hay,
 // las palabras del hábito elegido). Si el participante desmarca algo que vino del calendario,
 // queda en data.calIgnorar y no se vuelve a marcar.
 
@@ -20,7 +21,9 @@ const SUPABASE_URL = process.env.SUPABASE_URL || 'https://vffmnyjjawvvctcqzkvj.s
 const KEY = process.env.SUPABASE_SERVICE_KEY || '';
 const AREAS = ['espiritual', 'mental', 'fisica', 'social'];
 const TZ_DEF = 'America/Sao_Paulo';
-const DIAS_ATRAS = 365;
+const DIAS_ATRAS = 365;      // detalle día por día (habDet / habTrack)
+const HIST_ANIOS = 10;       // años anteriores: resumen por mes en data.calHist
+const HIST_ACT_MAX = 15;     // actividades distintas que se guardan por área y mes
 const HOSTS_OK = /^(calendar\.google\.com|outlook\.live\.com|outlook\.office365\.com|outlook\.office\.com|p\d+-caldav\.icloud\.com)$/i;
 
 const H = () => ({ apikey: KEY, Authorization: 'Bearer ' + KEY, 'Content-Type': 'application/json' });
@@ -93,7 +96,7 @@ function ocurrencias(ev, desde, hasta, tz, excluir) {
   const iniD = dUTC(ini.dia), out = [];
   const lunesDe = d => { const x = new Date(d); x.setUTCDate(x.getUTCDate() - ((x.getUTCDay() + 6) % 7)); return x; };
   let n = 0;
-  for (let s = ini.dia, guard = 0; s <= hasta && guard < 4000; s = sumar(s, 1), guard++) {
+  for (let s = ini.dia, guard = 0; s <= hasta && guard < 40000; s = sumar(s, 1), guard++) {
     if (until && s > until) break;
     const d = dUTC(s);
     let ok = false;
@@ -125,16 +128,34 @@ function duracionMin(ev, tz) {
 
 const norm = s => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
 const VACIAS = new Set(['para', 'con', 'una', 'uno', 'los', 'las', 'del', 'por', 'que', 'cada', 'dia', 'dias', 'minutos', 'min', 'hacer', 'mis', 'tus', 'sus', 'mas', 'menos', 'veces', 'semana', 'antes', 'despues', 'sin', 'todo', 'todos', 'diario', 'diaria']);
-function clavesDe(insc) {
+const raices = txt => norm(txt).split(/[^a-z0-9ñ]+/).filter(w => w.length >= 4 && !VACIAS.has(w)).map(w => w.slice(0, 5));
+// áreas: las 4 base + las extra del programa (programa.areasExtra = [{key, nombre, ...}], se definen en el admin)
+async function areasDe(insc) {
+  const extra = [];
+  try {
+    const p = insc.programaId ? await fila('programas', insc.programaId) : null;
+    ((p && p.data && p.data.areasExtra) || []).forEach(a => { if (a && a.key && !AREAS.includes(a.key)) extra.push({ key: a.key, nombre: a.nombre || a.key }); });
+  } catch (e) { /* si no se puede leer el programa, siguen las 4 base */ }
+  return { lista: [...AREAS, ...extra.map(a => a.key)], nombres: Object.fromEntries(extra.map(a => [a.key, a.nombre])) };
+}
+function clavesDe(insc, areas) {
   const out = {};
-  AREAS.forEach(a => {
+  const lista0 = areas ? areas.lista : AREAS;
+  lista0.forEach(a => {
     const manual = (insc.calClaves && insc.calClaves[a]) || null;
     let lista = Array.isArray(manual) ? manual : typeof manual === 'string' ? manual.split(',') : null;
     if (!lista || !lista.filter(x => x.trim()).length) {
       const h = insc.habitosElegidos && insc.habitosElegidos[a];
       // raíz de cada palabra del hábito: "meditar" → "medit" (encuentra meditación, meditando…)
-      lista = norm(h && (h.nom || h.nombre)).split(/[^a-z0-9ñ]+/).filter(w => w.length >= 4 && !VACIAS.has(w)).map(w => w.slice(0, 5));
+      lista = raices(h && (h.nom || h.nombre));
+      // área extra sin hábito elegido: la raíz del nombre del área ("Finanzas" → "finan")
+      if (!lista.length && areas && areas.nombres[a]) lista = raices(areas.nombres[a]);
     }
+    // 🎯 actividades de foco del área: sus palabras (o la raíz de su nombre) también cuentan
+    (insc.foco || []).filter(x => x && x.area === a).forEach(x => {
+      const pal = (Array.isArray(x.claves) ? x.claves : String(x.claves || '').split(',')).map(y => y.trim()).filter(Boolean);
+      lista = [...lista, ...(pal.length ? pal : raices(x.nombre))];
+    });
     out[a] = [...new Set(lista.map(x => norm(x).trim()).filter(x => x.length >= 3))];
   });
   return out;
@@ -152,25 +173,40 @@ async function sincronizar(inscId, url) {
   const tz = (() => { try { new Intl.DateTimeFormat('en', { timeZone: tzCal }); return tzCal; } catch { return TZ_DEF; } })();
   const hoy = hoyEn(tz), ahora = Date.now();
   let desde = sumar(hoy, -DIAS_ATRAS);
+  const desdeHist = sumar(hoy, -HIST_ANIOS * 366);
 
   // repeticiones modificadas: la ocurrencia original se saca de la serie
   const modificadas = {};
   evs.filter(e => e.recId && e.uid).forEach(e => { const d = fechaLocal(e.recId.val, e.recId.params, tz)?.dia; if (d) (modificadas[e.uid] = modificadas[e.uid] || []).push(d); });
 
-  const claves = clavesDe(insc);
+  const areasP = await areasDe(insc);
+  const AREAS_P = areasP.lista;
+  const claves = clavesDe(insc, areasP);
   const ignorar = insc.calIgnorar || {};
   const ignorarEv = insc.calIgnorarEv || {}; // actividades sueltas que el participante borró del detalle
   const habTrack = insc.habTrack || {};
   const calMarcas = insc.calMarcas || {};
   let nuevos = 0; const detectados = [], sinCoincidir = new Map();
   const calDet = {}; // calDet[día][área] = [{t, min, h, src:'cal', id}]: qué actividad fue y cuánto duró
+  // historial de años anteriores (antes de 'desde'): calHist['AAAA-MM'][área] = {min, veces, act:{título:{t,min,veces,conMin}}}
+  const calHist = {};
+  const sumarHist = (dia, a, titulo, min) => {
+    const mes = dia.slice(0, 7), o = ((calHist[mes] = calHist[mes] || {})[a] = calHist[mes][a] || { min: 0, veces: 0, act: {} });
+    o.min += min || 0; o.veces++;
+    const k = norm(titulo).trim().slice(0, 60), x = o.act[k] = o.act[k] || { t: titulo.trim().slice(0, 60), min: 0, veces: 0, conMin: 0 };
+    x.min += min || 0; x.veces++; if (min) x.conMin++;
+  };
   for (const ev of evs) {
     if (!ev.inicio || !ev.titulo || ev.estado === 'CANCELLED') continue;
     const t = norm(ev.titulo);
-    const areas = AREAS.filter(a => claves[a].some(k => t.includes(k)));
+    const areas = AREAS_P.filter(a => claves[a].some(k => t.includes(k)));
     const min = duracionMin(ev, tz);
-    for (const oc of ocurrencias(ev, desde, hoy, tz, ev.rrule ? modificadas[ev.uid] : null)) {
+    for (const oc of ocurrencias(ev, areas.length ? desdeHist : desde, hoy, tz, ev.rrule ? modificadas[ev.uid] : null)) {
       if (oc.ms > ahora) continue; // solo lo que ya pasó
+      if (oc.dia < desde) { // años anteriores: solo al resumen
+        areas.forEach(a => { if (!ignorar[oc.dia + '|' + a] && !ignorarEv[(ev.uid || ev.titulo) + '@' + oc.dia]) sumarHist(oc.dia, a, ev.titulo, min); });
+        continue;
+      }
       if (!areas.length) { if (oc.dia >= sumar(hoy, -7)) sinCoincidir.set(ev.titulo, oc.dia); continue; }
       for (const a of areas) {
         if (ignorar[oc.dia + '|' + a]) continue;
@@ -187,7 +223,13 @@ async function sincronizar(inscId, url) {
       }
     }
   }
-  const calSync = { cuando: new Date().toISOString(), nuevos, detectados: detectados.length, desde, hasta: hoy };
+  // recortar: por mes y área quedan las actividades con más tiempo / más veces
+  Object.values(calHist).forEach(m => Object.values(m).forEach(o => {
+    const top = Object.entries(o.act).sort((x, y) => y[1].min - x[1].min || y[1].veces - x[1].veces).slice(0, HIST_ACT_MAX);
+    o.act = Object.fromEntries(top);
+  }));
+  const mesesHist = Object.keys(calHist).sort();
+  const calSync = { cuando: new Date().toISOString(), nuevos, detectados: detectados.length, desde, hasta: hoy, histDesde: mesesHist[0] || null };
   // se vuelve a leer justo antes de guardar, para no pisar lo que el portal haya guardado mientras tanto
   const fresca = (await fila('inscripciones', inscId))?.data || insc;
   const ign = fresca.calIgnorar || {};
@@ -198,7 +240,7 @@ async function sincronizar(inscId, url) {
   // detalle: en los días leídos, lo que vino del calendario se reemplaza; lo cargado a mano se conserva
   const det = fresca.habDet || {};
   for (let d = desde; d <= hoy; d = sumar(d, 1)) {
-    AREAS.forEach(a => {
+    AREAS_P.forEach(a => {
       const manual = ((det[d] || {})[a] || []).filter(x => x.src !== 'cal');
       const cal = ign[d + '|' + a] ? [] : ((calDet[d] || {})[a] || []);
       const todo = [...cal, ...manual];
@@ -207,10 +249,16 @@ async function sincronizar(inscId, url) {
     });
     if (det[d] && !Object.keys(det[d]).length) delete det[d];
   }
-  const nueva = { ...fresca, habTrack: ht, habDet: det, calMarcas: { ...(fresca.calMarcas || {}), ...calMarcas }, calSync, calConectado: true };
+  // lo que vino del calendario y ya quedó fuera del último año pasa al resumen (calHist); acá se borra para no duplicar
+  Object.keys(det).forEach(d => {
+    if (d >= desde) return;
+    Object.keys(det[d]).forEach(a => { if (det[d][a]) { det[d][a] = det[d][a].filter(x => x.src !== 'cal'); if (!det[d][a].length) delete det[d][a]; } });
+    if (!Object.keys(det[d]).length) delete det[d];
+  });
+  const nueva = { ...fresca, habTrack: ht, habDet: det, calMarcas: { ...(fresca.calMarcas || {}), ...calMarcas }, calHist, calSync, calConectado: true };
   await sb(`inscripciones?id=eq.${encodeURIComponent(inscId)}`, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ data: nueva }) });
   return {
-    habTrack: nueva.habTrack, habDet: nueva.habDet, calMarcas: nueva.calMarcas, calSync,
+    habTrack: nueva.habTrack, habDet: nueva.habDet, calMarcas: nueva.calMarcas, calHist, calSync,
     detectados: detectados.sort((a, b) => b.dia.localeCompare(a.dia)).slice(0, 40),
     sinCoincidir: [...sinCoincidir].sort((a, b) => b[1].localeCompare(a[1])).slice(0, 15).map(([titulo, dia]) => ({ titulo: titulo.slice(0, 80), dia })),
     claves
