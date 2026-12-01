@@ -895,7 +895,7 @@ function makeSpiralSVG(col,pct,sz=72){
 function buildHabProgCardsHTML(detailed=false){
   const AC_H=areasMapas().AC;
   const AI_H=areasMapas().AI;
-  const AL_H={espiritual:'Espiritual',mental:'Mental',fisica:'Física',social:'Social'};
+  const AL_H=areasMapas().AN;
   const habElegidos=curInsc.habitosElegidos||{};
   const habTrack=curInsc.habTrack||{};
   const progDias=Math.max(1,Math.min(Math.round((parseFloat(curProg.meses)||3)*30+(parseInt(curProg.semanas_dur)||0)*7),365));
@@ -1263,7 +1263,7 @@ function renderAvance(){
   const habElegidos=curInsc.habitosElegidos||{};
   const AC_H=areasMapas().AC;
   const AI_H=areasMapas().AI;
-  const AL_H={espiritual:'Espiritual',mental:'Mental',fisica:'Física',social:'Social'};
+  const AL_H=areasMapas().AN;
   const progDiasH=Math.max(1,Math.min(Math.round((parseFloat(curProg.meses)||3)*30+(parseInt(curProg.semanas_dur)||0)*7),365));
   const startDH=curInsc.fechaInicio?new Date(curInsc.fechaInicio+'T12:00:00'):(() => {const d=new Date();d.setDate(d.getDate()-progDiasH);return d;})();
   const todayStrH=today();
@@ -2215,6 +2215,7 @@ function gcalAplicar(j){
   if(j.sueno){const loc=curInsc.sueno||{},nu={...j.sueno};Object.entries(loc).forEach(([d,x])=>{if(x&&x.src==='manual'&&!nu[d])nu[d]=x;});curInsc.sueno=nu;}
   if(j.suenoHist)curInsc.suenoHist=j.suenoHist;
   if(j.personas)curInsc.personas=j.personas;
+  if(j.rutina)curInsc.rutina=j.rutina;
   if(j.personasHist)curInsc.personasHist=j.personasHist;
   curInsc.calSync=j.calSync;curInsc.calConectado=true;
   habAutoMarcar(false);
@@ -2254,6 +2255,7 @@ function gcalGuardarClaves(){
   curInsc.calClaves=curInsc.calClaves||{};
   gcAreas().forEach(([k])=>{const v=(document.getElementById('gcalK_'+k)?.value||'').split(',').map(x=>x.trim()).filter(Boolean);curInsc.calClaves[k]=v;});
   curInsc.suenoClaves=(document.getElementById('gcalSue')?.value||'').split(',').map(x=>x.trim()).filter(Boolean);
+  const _rut=document.getElementById('gcalRut');if(_rut)curInsc.rutinaClaves=_rut.value.split(',').map(x=>x.trim()).filter(Boolean);
   saveProgress(()=>gcalSincronizar());
   toast('Palabras guardadas, leyendo el calendario…');
 }
@@ -2261,7 +2263,7 @@ function gcalGuardarClaves(){
 function gcalAsignar(i,area){
   const t=(_gc.info?.sinCoincidir||[])[i];if(!t)return;
   curInsc.calClaves=curInsc.calClaves||{};
-  const actuales=Array.isArray(curInsc.calClaves[area])&&curInsc.calClaves[area].length?curInsc.calClaves[area]:(_gc.info?.claves?.[area]||[]);
+  const actuales=Array.isArray(curInsc.calClaves[area])?curInsc.calClaves[area]:[];
   curInsc.calClaves[area]=[...new Set([...actuales,t.titulo.trim().toLowerCase().slice(0,40)])];
   saveProgress(()=>gcalSincronizar());
   toast('Listo: ese evento ahora cuenta como '+gcAreas().find(a=>a[0]===area)[2]);
@@ -2277,7 +2279,7 @@ function gcalSinAreaLista(){
 function gcalAsignarSA(i,area){
   const t=gcalSinAreaLista()[i];if(!t)return;
   curInsc.calClaves=curInsc.calClaves||{};
-  const actuales=Array.isArray(curInsc.calClaves[area])&&curInsc.calClaves[area].length?curInsc.calClaves[area]:(_gc.info?.claves?.[area]||[]);
+  const actuales=Array.isArray(curInsc.calClaves[area])?curInsc.calClaves[area]:[];
   curInsc.calClaves[area]=[...new Set([...actuales,gcalTituloClave(t.titulo)])];
   saveProgress(()=>gcalSincronizar());
   toast('«'+t.titulo+'» ahora cuenta como '+(areasTodas().find(a=>a[0]===area)||[,,area])[2]);
@@ -2286,6 +2288,12 @@ function gcalSueSA(i){
   const t=gcalSinAreaLista()[i];if(!t)return;
   curInsc.suenoClaves=[...new Set([...(curInsc.suenoClaves&&curInsc.suenoClaves.length?curInsc.suenoClaves:['dormir','sueño']),gcalTituloClave(t.titulo)])];
   saveProgress(()=>gcalSincronizar());toast('😴 «'+t.titulo+'» ahora cuenta como sueño');
+}
+function gcalRutinaSA(i){
+  const t=gcalSinAreaLista()[i];if(!t)return;
+  const base=Array.isArray(curInsc.rutinaClaves)?curInsc.rutinaClaves:((_gc.info&&_gc.info.rutinaClaves)||[]);
+  curInsc.rutinaClaves=[...new Set([...base,gcalTituloClave(t.titulo)])];
+  saveProgress(()=>gcalSincronizar());toast('🧺 «'+t.titulo+'» ahora es rutina');
 }
 function gcalOcultarSA(i){
   const t=gcalSinAreaLista()[i];if(!t)return;
@@ -2306,6 +2314,7 @@ function gcalTodoHTML(){
   return `<div style="margin-top:12px;border-top:1px solid var(--border);padding-top:10px">
     <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px">
       ${fila('Eventos en tu calendario',s.eventosLeidos??'—')}
+      ${gcalConteo()?fila('Cruzados con un área',gcalConteo().cruzados+' de '+gcalConteo().total):''}
       ${fila('Actividades último año',actAnio)}
       ${fila('Noches de sueño',noches)}
       ${fila('Eventos sin área',(s.sinAreaVeces??sin.length)+(s.sinAreaTitulos?` <span style="font-size:10px;font-weight:400;color:var(--muted)">(${s.sinAreaTitulos} nombres)</span>`:''))}
@@ -2319,11 +2328,12 @@ function gcalTodoHTML(){
         ${acts.length?`<div style="font-size:11px;color:var(--muted);margin-top:2px">${acts.map(v=>gcEsc(v.t)+' '+v.veces+'×').join(' · ')}</div>`:''}
       </div>`;}).join('')}
     <div style="font-size:12px;font-weight:700;margin:12px 0 2px">🤔 Eventos sin área del último año <span style="font-weight:400;color:var(--muted)">(${sin.length})</span></div>
-    <div style="font-size:11px;color:var(--muted);margin-bottom:6px">Tocá un área para que cuenten, 😴 si es sueño, o 🙈 para ocultarlo de esta lista.</div>
+    <div style="font-size:11px;color:var(--muted);margin-bottom:6px">Tocá un área para que cuenten, 🧺 si es rutina (comer, bañarse…), 😴 si es sueño, o 🙈 para ocultarlo.</div>
     ${ver.map((t,i)=>`<div style="display:flex;gap:5px;align-items:center;font-size:12px;padding:4px 0;border-bottom:1px solid var(--border);flex-wrap:wrap">
         <span style="flex:1;min-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${gcEsc(t.titulo)}</span>
         <span style="color:var(--muted);font-size:11px;min-width:80px">${t.veces}× · ${fmtDate(t.ultimo)}</span>
         ${gcAreas().map(([k,ico,l,c])=>`<button onclick="gcalAsignarSA(${i},'${k}')" title="Cuenta como ${gcEsc(l)}" style="width:26px;height:26px;border-radius:7px;border:1px solid ${c}55;background:transparent;cursor:pointer;font-size:12px">${ico}</button>`).join('')}
+        <button onclick="gcalRutinaSA(${i})" title="Es rutina (comer, bañarse…)" style="width:26px;height:26px;border-radius:7px;border:1px solid #9CA3AF66;background:transparent;cursor:pointer;font-size:12px">🧺</button>
         <button onclick="gcalSueSA(${i})" title="Es sueño" style="width:26px;height:26px;border-radius:7px;border:1px solid #7DD3FC55;background:transparent;cursor:pointer;font-size:12px">😴</button>
         <button onclick="gcalOcultarSA(${i})" title="Ocultar" style="width:26px;height:26px;border-radius:7px;border:1px solid var(--border);background:transparent;cursor:pointer;font-size:12px">🙈</button></div>`).join('')||'<div style="font-size:12px;color:var(--muted)">Todo tu calendario está clasificado 🎉</div>'}
     ${sin.length>15?`<button onclick="_gcTodoMas=!_gcTodoMas;gcalRender()" style="margin-top:6px;padding:5px 12px;border-radius:8px;border:1px solid var(--border);background:transparent;color:var(--muted);font-size:11.5px;cursor:pointer">${_gcTodoMas?'Ver menos':'Ver los '+sin.length}</button>`:''}
@@ -2331,6 +2341,24 @@ function gcalTodoHTML(){
   </div>`;
 }
 
+// 📊 cuántos eventos del último año cruzaron con un área (y cuántas veces cada palabra)
+function gcalConteo(){return (_gc.info&&_gc.info.calSync&&_gc.info.calSync.conteo)||(curInsc.calSync&&curInsc.calSync.conteo)||null;}
+function gcalConteoHTML(){
+  const c=gcalConteo();if(!c||!c.total)return '';
+  const pct=n=>c.total?Math.round(n*100/c.total):0;
+  const barra=[[c.cruzados,'var(--gold)','Cruzados con un área'],[c.sueno,'#7DD3FC','Sueño'],[c.rutina||0,'#9CA3AF','Rutina'],[c.sinArea,'var(--border)','Sin área']].filter(x=>x[0]);
+  return `<div style="background:var(--card);border:1px solid var(--border);border-radius:10px;padding:10px 12px;margin-top:10px">
+    <div style="font-size:12px;margin-bottom:6px">📊 En el último año: <b>${c.total.toLocaleString('es-AR')}</b> eventos · <b style="color:var(--gl)">${c.cruzados.toLocaleString('es-AR')} cruzados (${pct(c.cruzados)}%)</b> · 😴 ${c.sueno} sueño${c.rutina?' · 🧺 '+c.rutina+' rutina':''} · ${c.sinArea.toLocaleString('es-AR')} sin área (${pct(c.sinArea)}%)</div>
+    <div style="display:flex;height:8px;border-radius:6px;overflow:hidden;background:var(--card2)">${barra.map(([n,col,t])=>`<div title="${t}: ${n}" style="width:${n*100/c.total}%;background:${col}"></div>`).join('')}</div>
+    <div style="font-size:10.5px;color:var(--muted);margin-top:5px">${c.multiArea?c.multiArea+' cruzaron con más de un área · ':''}${c.sesiones?'🌀 '+c.sesiones+' sesiones del sistema (aparte) · ':''}Los sin área los ves en «Ver todo lo que encontré».</div>
+  </div>`;
+}
+function gcalPalabrasHTML(area,col){
+  const P=((_gc.info&&_gc.info.calSync&&_gc.info.calSync.palabras)||(curInsc.calSync&&curInsc.calSync.palabras)||{})[area];
+  if(!P||!Object.keys(P).length)return '';
+  const tot=Object.values(P).reduce((a,b)=>a+b,0);
+  return `<div style="margin-top:4px;font-weight:400;line-height:1.9">${Object.entries(P).sort((a,b)=>b[1]-a[1]).map(([k,n])=>`<span title="${n?'Cruzó '+n+' veces':'No encontró ningún evento'}" style="display:inline-block;padding:1px 7px;border-radius:10px;margin:0 3px 0 0;font-size:10.5px;border:1px solid ${n?col+'66':'rgba(248,113,113,.5)'};color:${n?'var(--text)':'#F87171'}">${gcEsc(k)} <b>${n}</b></span>`).join('')} <span style="font-size:10px;color:var(--muted)">= ${tot}</span></div>`;
+}
 function gcalRender(){
   const el=document.getElementById('gcalBox');if(!el||!curInsc)return;
   const box=(inner,borde)=>`<div style="background:var(--card2);border:1px solid ${borde||'var(--border)'};border-radius:14px;padding:16px">${inner}</div>`;
@@ -2362,13 +2390,16 @@ function gcalRender(){
       <button onclick="gcalSincronizar()" ${_gc.cargando?'disabled':''} style="padding:7px 13px;border-radius:8px;border:1px solid var(--gold);background:transparent;color:var(--gl);font-size:12px;font-weight:700;cursor:pointer">${_gc.cargando?'⏳ Leyendo…':'🔄 Traer ahora'}</button>
       <button onclick="gcalDesconectar()" style="padding:7px 11px;border-radius:8px;border:1px solid var(--border);background:transparent;color:var(--muted);font-size:11px;cursor:pointer">Desconectar</button></div>
     ${err}
-    <div style="font-size:12px;font-weight:700;margin:10px 0 6px">Palabras que buscan en el título del evento <span style="font-weight:400;color:var(--muted)">(separadas por coma)</span></div>
+    ${gcalConteoHTML()}
+    <div style="font-size:12px;font-weight:700;margin:10px 0 6px">Palabras que buscan en el título del evento <span style="font-weight:400;color:var(--muted)">(lo que escribís se suma a las automáticas · separadas por coma · <b>-palabra</b> saca una automática · abajo, cuántas veces cruzó cada una en el último año)</span></div>
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:8px">
       ${gcAreas().map(([k,ico,l,c])=>{const man=Array.isArray(curInsc.calClaves?.[k])?curInsc.calClaves[k].join(', '):'';return `<label style="font-size:11px;color:${c};font-weight:700">${ico} ${l}
-        <input id="gcalK_${k}" value="${gcEsc(man)}" placeholder="${gcEsc((claves[k]||[]).join(', ')||'ej: yoga, medit')}" style="width:100%;margin-top:3px;padding:7px 9px;border-radius:8px;border:1px solid var(--border);background:var(--card);color:var(--text);font-size:12px"></label>`;}).join('')}
+        <input id="gcalK_${k}" value="${gcEsc(man)}" placeholder="sumá palabras (ej: yoga, reiki)" style="width:100%;margin-top:3px;padding:7px 9px;border-radius:8px;border:1px solid var(--border);background:var(--card);color:var(--text);font-size:12px">${gcalPalabrasHTML(k,c)}</label>`;}).join('')}
     </div>
     <label style="display:block;font-size:11px;color:#7DD3FC;font-weight:700;margin-top:8px">😴 Sueño (no es un hábito: cuenta las horas que dormís)
       <input id="gcalSue" value="${gcEsc((curInsc.suenoClaves||[]).join(', '))}" placeholder="dormir, sueño" style="width:100%;margin-top:3px;padding:7px 9px;border-radius:8px;border:1px solid var(--border);background:var(--card);color:var(--text);font-size:12px;box-sizing:border-box"></label>
+    <label style="display:block;font-size:11px;color:#9CA3AF;font-weight:700;margin-top:8px">🧺 Rutina (comer, bañarse, peluquería… no es un hábito ni queda «sin área»)
+      <input id="gcalRut" value="${gcEsc((Array.isArray(curInsc.rutinaClaves)?curInsc.rutinaClaves:(_gc.info&&_gc.info.rutinaClaves)||[]).join(', '))}" placeholder="desayuno, almuerzo, cena, ducha, peluquería…" style="width:100%;margin-top:3px;padding:7px 9px;border-radius:8px;border:1px solid var(--border);background:var(--card);color:var(--text);font-size:12px;box-sizing:border-box"></label>
     <div style="display:flex;justify-content:flex-end;margin-top:8px"><button onclick="gcalGuardarClaves()" style="padding:7px 14px;border-radius:8px;border:none;background:var(--gold);color:#111;font-weight:800;font-size:12px;cursor:pointer">Guardar palabras</button></div>
     ${det.length?`<div style="font-size:12px;font-weight:700;margin:12px 0 6px">✓ Lo que se marcó desde tu calendario</div>
       ${det.map(d=>{const a=gcAreas().find(x=>x[0]===d.area);return `<div style="display:flex;gap:8px;font-size:12px;padding:4px 0;border-bottom:1px solid var(--border)"><span style="color:var(--muted);min-width:52px">${fmtDate(d.dia)}</span><span style="color:${a[3]}">${a[1]}</span><span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${gcEsc(d.titulo)}</span>${d.min?`<span style="color:${a[3]};font-weight:700">${fmtMin(d.min)}</span>`:''}</div>`;}).join('')}`:''}
@@ -2954,6 +2985,8 @@ function tgAplicarLog(srv){
     else if(op.c==='sueno'){curInsc.sueno=curInsc.sueno||{};curInsc.sueno[op.d]=op.v;}
     else if(op.c==='animo'){curInsc.animo=curInsc.animo||{};(curInsc.animo[op.d]=curInsc.animo[op.d]||{})[op.k]=op.v;}
     else if(op.c==='diario'){curInsc.diario=curInsc.diario||{};curInsc.diario[op.d]=op.v;}
+    else if(op.c==='punt'){curInsc.puntajes=curInsc.puntajes||{};curInsc.puntajes[op.k]=op.v;}
+    else if(op.c==='visHoy'){progreso._vision=progreso._vision||{};Object.entries(op.v||{}).forEach(([k,n])=>{progreso._vision[k]={...(progreso._vision[k]||{}),nivelActual:n};});}
     else if(op.c==='perSem'){curInsc.personasSemana=curInsc.personasSemana||{};curInsc.personasSemana[op.k]=op.v;}
     else if(op.c==='reg'){curInsc.registro=curInsc.registro||{};const l=curInsc.registro[op.d]=curInsc.registro[op.d]||[];if(!l.some(x=>x.id===op.v.id))l.push(op.v);}
   }));
@@ -3020,6 +3053,71 @@ function personasHTML(soloInterior){
     ${ayudaCal.length?`<div style="font-size:11px;color:var(--muted);margin-top:10px">📅 Calendario, últimos 21 días: ${ayudaCal.map(x=>hdEsc(x.p)+' '+(x.min?fmtMin(x.min):x.v+'×')).join(' · ')}</div>`:''}`;
   if(soloInterior)return interior;
   return `<div id="perBox" style="background:var(--card2);border:1px solid var(--border);border-radius:12px;padding:14px;margin-bottom:14px">${interior}</div>`;
+}
+
+// ══════════════════════════════════════════════════════════════════════════════
+// 🔄 MIS CICLOS DE 21 DÍAS: cada 21 días desde el inicio del programa te puntuás del 1 al 10 en cada área
+// curInsc.puntajes['cN'] = {desde, hasta, fecha, valores:{area:n}} (también por Telegram: "puntaje: 8 6 7 5 6 7")
+// El puntaje es tu "Hoy" en Mi Visión.
+// ══════════════════════════════════════════════════════════════════════════════
+function cicSumar(ds,n){const d=new Date(ds+'T12:00:00');d.setDate(d.getDate()+n);return d.toISOString().slice(0,10);}
+function cicDias(a,b){return Math.round((new Date(b+'T12:00:00')-new Date(a+'T12:00:00'))/864e5);}
+function cicloDe(ds){
+  const ini=(curInsc.fechaInicio||'').slice(0,10);if(!ini||ds<ini)return null;
+  const n=Math.floor(cicDias(ini,ds)/21)+1,desde=cicSumar(ini,(n-1)*21);
+  return {n,desde,hasta:cicSumar(desde,20),dia:cicDias(desde,ds)+1};
+}
+function cicloParaPuntuar(){
+  const c=cicloDe(today());if(!c)return null;
+  if(c.dia<=3&&c.n>1&&!((curInsc.puntajes||{})['c'+(c.n-1)]))return cicloDe(cicSumar(c.desde,-1));
+  return c;
+}
+function cicGuardar(n){
+  const c=cicloDe(cicSumar((curInsc.fechaInicio||'').slice(0,10),(n-1)*21));if(!c)return;
+  const valores={};
+  areasTodas().forEach(([k])=>{const v=+(document.getElementById('cicP_'+k)?.value||0);if(v>=1&&v<=10)valores[k]=v;});
+  if(!Object.keys(valores).length){toast('Elegí al menos un puntaje');return;}
+  curInsc.puntajes=curInsc.puntajes||{};
+  const prev=curInsc.puntajes['c'+n]||{};
+  curInsc.puntajes['c'+n]={desde:c.desde,hasta:c.hasta,fecha:today(),valores:{...(prev.valores||{}),...valores}};
+  // también es tu "Hoy" en Mi Visión
+  progreso._vision=progreso._vision||{};
+  Object.entries(valores).forEach(([k,v])=>{progreso._vision[k]={...(progreso._vision[k]||{}),nivelActual:v};});
+  saveProgress();cicPintar();toast('📊 Ciclo '+n+' puntuado');
+}
+function cicPintar(){const el=document.getElementById('cicBox');if(el)el.innerHTML=ciclosHTML(true);}
+function ciclosHTML(soloInterior){
+  const L=areasTodas(),P=curInsc.puntajes||{},ht=curInsc.habTrack||{},vis=(progreso&&progreso._vision)||{};
+  const hoyC=cicloDe(today());
+  if(!hoyC){
+    const t='<div style="font-size:14px;font-weight:800;color:var(--gl);margin-bottom:4px">🔄 Mis ciclos de 21 días</div><div style="font-size:12px;color:var(--muted)">Los ciclos se cuentan desde la fecha de inicio de tu programa, que todavía no está cargada.</div>';
+    return soloInterior?t:`<div id="cicBox" style="background:var(--card2);border:1px solid var(--border);border-radius:12px;padding:14px;margin-bottom:14px">${t}</div>`;
+  }
+  const aPunt=cicloParaPuntuar(),pp=P['c'+aPunt.n]||{};
+  const ciclos=[];for(let n=hoyC.n;n>=1;n--){const c=cicloDe(cicSumar(curInsc.fechaInicio.slice(0,10),(n-1)*21));ciclos.push(c);}
+  const diasHechos=(c,k)=>{let n=0;for(let d=c.desde;d<=c.hasta&&d<=today();d=cicSumar(d,1))if(ht[d]&&ht[d][k])n++;return n;};
+  const colP=v=>v>=8?'#10B981':v>=6?'var(--gl)':v>=4?'#F59E0B':'#F87171';
+  const sel=(k,v)=>`<select id="cicP_${k}" style="padding:4px 6px;border-radius:7px;border:1px solid var(--border);background:var(--card);color:var(--text);font-size:12.5px"><option value="">—</option>${[1,2,3,4,5,6,7,8,9,10].map(n=>`<option${v===n?' selected':''}>${n}</option>`).join('')}</select>`;
+  const interior=`
+    <div style="display:flex;justify-content:space-between;align-items:baseline;gap:6px;flex-wrap:wrap;margin-bottom:6px">
+      <div style="font-size:14px;font-weight:800;color:var(--gl)">🔄 Mis ciclos de 21 días</div>
+      <div style="font-size:11px;color:var(--muted)">Ciclo ${hoyC.n} · día ${hoyC.dia} de 21 · ${fmtDate(hoyC.desde)} → ${fmtDate(hoyC.hasta)}</div></div>
+    <div style="font-size:12px;margin:6px 0 6px">📊 <b>¿Cómo te puntuás en el ciclo ${aPunt.n}?</b> <span style="color:var(--muted)">(1 a 10${aPunt.n!==hoyC.n?' · el que acaba de cerrar':''})</span></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:6px">
+      ${L.map(([k,ico,nom,col])=>`<label style="font-size:11px;color:${col};display:flex;align-items:center;gap:4px" title="${hdEsc(nom)}">${ico} ${sel(k,(pp.valores||{})[k])}</label>`).join('')}
+      <button onclick="cicGuardar(${aPunt.n})" style="padding:6px 14px;border-radius:8px;border:none;background:var(--gold);color:#111;font-weight:800;font-size:12px;cursor:pointer">${pp.valores?'Actualizar':'Guardar'}</button></div>
+    <div style="font-size:10.5px;color:var(--muted);margin-bottom:10px">También desde Telegram: <i>puntaje: ${L.map(()=>'_').join(' ')}</i> en el orden ${L.map(a=>a[1]).join('')}. Tu puntaje se vuelve tu «Hoy» en Mi Visión.</div>
+    <div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:12px">
+      <thead><tr><th style="text-align:left;padding:4px 6px;color:var(--muted);font-weight:600">Ciclo</th>${L.map(([k,ico,nom])=>`<th title="${hdEsc(nom)}" style="padding:4px 6px;font-size:14px">${ico}</th>`).join('')}</tr></thead>
+      <tbody>
+        ${L.some(([k])=>vis[k]&&vis[k].nivelIdeal)?`<tr style="border-bottom:1px solid var(--border)"><td style="padding:5px 6px;color:var(--muted)">🎯 Meta (Visión)</td>${L.map(([k])=>`<td style="text-align:center;color:var(--muted)">${(vis[k]&&vis[k].nivelIdeal)||'—'}</td>`).join('')}</tr>`:''}
+        ${ciclos.map(c=>{const p=(P['c'+c.n]||{}).valores||{},ant=(P['c'+(c.n-1)]||{}).valores||{};
+          return `<tr style="border-bottom:1px solid var(--border)"><td style="padding:5px 6px;white-space:nowrap"><b>${c.n}</b> <span style="color:var(--muted);font-size:10.5px">${fmtDate(c.desde)}${c.n===hoyC.n?' · en curso':''}</span></td>
+            ${L.map(([k])=>{const v=p[k],a=ant[k],dh=diasHechos(c,k);return `<td style="text-align:center;padding:4px">${v?`<b style="color:${colP(v)};font-size:14px">${v}</b>${a?`<span style="font-size:10px;color:var(--muted)">${v>a?'↑':v<a?'↓':'='}</span>`:''}`:'<span style="color:var(--muted)">·</span>'}<div style="font-size:9.5px;color:var(--muted)">${dh}/${c.n===hoyC.n?hoyC.dia:21}d</div></td>`;}).join('')}</tr>`;}).join('')}
+      </tbody></table></div>
+    <div style="font-size:10.5px;color:var(--muted);margin-top:6px">Arriba de cada casilla tu puntaje (↑↓ contra el ciclo anterior); abajo, los días que hiciste algo en esa área.</div>`;
+  if(soloInterior)return interior;
+  return `<div id="cicBox" style="background:var(--card2);border:1px solid var(--border);border-radius:12px;padding:14px;margin-bottom:14px">${interior}</div>`;
 }
 
 // ── Áreas: las 4 base + las extra del programa (curProg.areasExtra, se definen en el admin → Programas) ──
@@ -3259,6 +3357,7 @@ function renderResumen(){
 
   return `<div>
     ${hdTiempoHTML()}
+    ${ciclosHTML()}
     ${suenoHTML()}
     ${anCrucesHTML()}
     ${personasHTML()}
@@ -3365,6 +3464,7 @@ function showPortalCalDayModal(ds){
     </div>
     <div style="font-size:10px;font-weight:700;color:var(--muted);margin-bottom:7px;text-transform:uppercase;letter-spacing:1px">H — Hábitos</div>
     ${rowsH}
+    ${(()=>{const r=(curInsc.rutina||{})[ds];return r&&r.n?`<div style="font-size:11px;color:var(--muted);margin:8px 0 0;padding:6px 10px;background:var(--card2);border-radius:8px">🧺 Rutina: ${r.t.map(hdEsc).join(' · ')}${r.min?' · <b>'+fmtMin(r.min)+'</b>':''}</div>`:'';})()}
     ${sueModalHTML(ds)}
     ${anCheckinHTML(ds,false)}
     ${regModalHTML(ds)}
@@ -3404,13 +3504,62 @@ function hdSugeridas(a){
   const h=curInsc.habitosElegidos&&curInsc.habitosElegidos[a];const hn=h&&(h.nom||h.nombre);if(hn)m.set(hn.toLowerCase(),hn);
   return [...m.values()].slice(0,15);
 }
+// ↪ MOVER una actividad a otra área (o a 🧺 Rutina). Si vino del calendario, se corrige para todas las veces:
+// el área equivocada deja de tomar ese título (calExcluir) y la correcta lo reconoce (calClaves).
+var _hdMover=null;
+function hdMoverAbrir(ds,a,i){_hdMover=_hdMover&&_hdMover.ds===ds&&_hdMover.a===a&&_hdMover.i===i?null:{ds,a,i};hdRefrescar(ds);}
+function hdMoverHTML(ds,a,i,x){
+  const L=areasTodas().filter(z=>z[0]!==a);
+  const b=(fn,ico,t,col)=>`<button onclick="${fn}" title="${hdEsc(t)}" style="padding:3px 8px;border-radius:8px;border:1px solid ${col}66;background:transparent;cursor:pointer;font-size:12px;color:var(--text)">${ico} ${hdEsc(t)}</button>`;
+  const ses=x.ses;
+  return `<div style="margin:2px 0 6px 19px;padding:7px 9px;border:1px dashed var(--border);border-radius:9px">
+    <div style="font-size:10.5px;color:var(--muted);margin-bottom:5px">${ses?'Mover <b>todas tus sesiones</b> a:':x.src==='cal'?'Mover «'+hdEsc(x.t)+'» a (también las otras veces que aparece en tu calendario):':'Mover a:'}</div>
+    <div style="display:flex;gap:5px;flex-wrap:wrap">${L.map(([k,ico,nom,col])=>b(`hdMover('${ds}','${a}',${i},'${k}')`,ico,nom,col)).join('')}
+      ${ses?'':b(`hdMover('${ds}','${a}',${i},'rutina')`,'🧺','Rutina (no es hábito)','#9CA3AF')}</div></div>`;
+}
+function hdMover(ds,a,i,dest){
+  const lista=hdGet(ds,a),x=lista[i];if(!x)return;
+  const titulo=String(x.t||'').trim(),tn=titulo.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim();
+  const nomDest=dest==='rutina'?'🧺 Rutina':(areasTodas().find(z=>z[0]===dest)||[,'',dest])[1]+' '+(areasTodas().find(z=>z[0]===dest)||[,,dest])[2];
+  if(x.ses){ // las sesiones vienen del sistema: se cambia el área de todas
+    curInsc.sesionesArea=dest;_hdMover=null;
+    saveProgress(()=>gcalSincronizar(true));toast('🌀 Tus sesiones ahora cuentan en '+nomDest);hdRefrescar(ds);return;
+  }
+  const quitar=(d,item)=>{ // saca la actividad del área equivocada; si el día queda vacío, se desmarca
+    const l=((curInsc.habDet||{})[d]||{})[a];if(!l)return;
+    const j=l.indexOf(item);if(j>=0)l.splice(j,1);
+    if(!l.length){delete curInsc.habDet[d][a];if(curInsc.habTrack&&curInsc.habTrack[d])curInsc.habTrack[d][a]=false;}
+  };
+  const poner=(d,item)=>{if(dest==='rutina')return;curInsc.habDet[d]=curInsc.habDet[d]||{};(curInsc.habDet[d][dest]=curInsc.habDet[d][dest]||[]).push(item);curInsc.habTrack=curInsc.habTrack||{};(curInsc.habTrack[d]=curInsc.habTrack[d]||{})[dest]=true;if(curInsc.habOff)delete curInsc.habOff[d+'|'+dest];};
+  let n=0;
+  if(x.src==='cal'){
+    // todas las veces que aparece ese título en el área equivocada
+    Object.keys(curInsc.habDet||{}).forEach(d=>{((curInsc.habDet[d]||{})[a]||[]).slice().forEach(it=>{if(it.src==='cal'&&!it.ses&&String(it.t||'').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim()===tn){quitar(d,it);poner(d,it);n++;}});});
+    curInsc.calExcluir=curInsc.calExcluir||{};curInsc.calExcluir[a]=[...new Set([...(curInsc.calExcluir[a]||[]),tn])];
+    if(dest==='rutina')curInsc.rutinaClaves=[...new Set([...(Array.isArray(curInsc.rutinaClaves)?curInsc.rutinaClaves:(_gc.info&&_gc.info.rutinaClaves)||[]),tn])];
+    else{
+      curInsc.calClaves=curInsc.calClaves||{};
+      const actuales=Array.isArray(curInsc.calClaves[dest])?curInsc.calClaves[dest]:[];
+      curInsc.calClaves[dest]=[...new Set([...actuales,tn])];
+      if(curInsc.calExcluir[dest])curInsc.calExcluir[dest]=curInsc.calExcluir[dest].filter(z=>z!==tn);
+    }
+    // si el título estaba entero como palabra del área equivocada, se saca
+    if(Array.isArray((curInsc.calClaves||{})[a]))curInsc.calClaves[a]=curInsc.calClaves[a].filter(z=>z.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim()!==tn);
+  }else{quitar(ds,x);poner(ds,x);n=1;}
+  _hdMover=null;
+  saveProgress(()=>{if(x.src==='cal')gcalSincronizar(true);});
+  hdRefrescar(ds);
+  toast('↪ «'+titulo+'» → '+nomDest+(n>1?' ('+n+' veces)':''));
+}
 function hdDetalleHTML(ds,a,col){
   const lista=hdGet(ds,a);
   const items=lista.map((x,i)=>`<div style="display:flex;align-items:center;gap:6px;font-size:11.5px;padding:3px 0 3px 19px">
       <span title="${x.src==='cal'?'Desde tu calendario':'Cargado a mano'}">${x.src==='cal'?'📅':'✍️'}</span>
       <span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${hdEsc(x.t)}${x.h?` <span style="color:var(--muted)">${x.h}</span>`:''}</span>
       <span style="color:${col};font-weight:700">${x.min?fmtMin(x.min):'—'}</span>
-      <button onclick="hdBorrar('${ds}','${a}',${i})" title="Quitar" style="background:none;border:none;color:var(--muted);cursor:pointer;font-size:14px;line-height:1">×</button></div>`).join('');
+      <button onclick="hdMoverAbrir('${ds}','${a}',${i})" title="Mover a otra área" style="background:none;border:none;color:var(--muted);cursor:pointer;font-size:13px;line-height:1">↪</button>
+      <button onclick="hdBorrar('${ds}','${a}',${i})" title="Quitar" style="background:none;border:none;color:var(--muted);cursor:pointer;font-size:14px;line-height:1">×</button></div>
+      ${_hdMover&&_hdMover.ds===ds&&_hdMover.a===a&&_hdMover.i===i?hdMoverHTML(ds,a,i,x):''}`).join('');
   const dl='hdSug_'+a;
   return `${items}
     <div style="display:flex;gap:5px;margin-top:5px;padding-left:19px">
