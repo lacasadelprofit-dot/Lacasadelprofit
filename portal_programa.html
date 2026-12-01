@@ -510,6 +510,7 @@ html,body{height:100%;font-family:'Segoe UI',system-ui,sans-serif;background:var
         <div class="s-tab"        id="tab-semanas"      onclick="switchTab('semanas')"><span class="ti">📅</span>Semanas</div>
         <div class="s-tab"        id="tab-material"     onclick="switchTab('material')"><span class="ti">📁</span>Material</div>
         <div class="s-tab"        id="tab-logros"       onclick="switchTab('logros')"><span class="ti">🏅</span>Logros</div>
+        <div class="s-tab"        id="tab-anual"        onclick="switchTab('anual')"><span class="ti">📅</span>Resumen anual</div>
         <div class="s-tab"        id="tab-sesiones"     onclick="switchTab('sesiones')"><span class="ti">🤝</span>Mis Sesiones</div>
         <div class="s-tab"        id="tab-notas"        onclick="switchTab('notas')"><span class="ti">📝</span>Notas</div>
         <div class="s-tab"        id="tab-comunicacion" onclick="switchTab('comunicacion')"><span class="ti">💬</span>Comunicación</div>
@@ -830,7 +831,7 @@ function closeCelebracion(){
 function switchTab(tab){
   if(curTab==='semanas')saveNotaImmediate();
   curTab=tab;
-  ['general','semanas','habitos','material','vision','logros','sesiones','notas','comunicacion','proceso'].forEach(t=>{
+  ['general','semanas','habitos','material','vision','logros','anual','sesiones','notas','comunicacion','proceso'].forEach(t=>{
     document.getElementById('tab-'+t)?.classList.toggle('active',t===tab);
   });
   const ww=document.getElementById('weekListWrap');const sp=document.getElementById('sSpacer');
@@ -842,6 +843,7 @@ function switchTab(tab){
   else if(tab==='material')renderMaterialTab();
   else if(tab==='vision')renderVisionTab();
   else if(tab==='logros')renderLogrosTab();
+  else if(tab==='anual')renderAnualTab();
   else if(tab==='sesiones')renderSesionesTab();
   else if(tab==='notas')renderNotasTab();
   else if(tab==='comunicacion')renderComunicacionTab();
@@ -2218,6 +2220,9 @@ function gcalAplicar(j){
   if(j.suenoHist)curInsc.suenoHist=j.suenoHist;
   if(j.personas)curInsc.personas=j.personas;
   if(j.rutina)curInsc.rutina=j.rutina;
+  if(j.sinAreaDia)curInsc.sinAreaDia=j.sinAreaDia;
+  if(j.sinAreaMes)curInsc.sinAreaMes=j.sinAreaMes;
+  if(j.rutinaMes)curInsc.rutinaMes=j.rutinaMes;
   if(j.personasHist)curInsc.personasHist=j.personasHist;
   curInsc.calSync=j.calSync;curInsc.calConectado=true;
   habAutoMarcar(false);
@@ -2227,6 +2232,7 @@ function gcalAplicar(j){
 function gcalRefrescarVista(){
   if(curTab==='general')renderGeneral();
   else if(curTab==='logros')renderLogrosTab();
+  else if(curTab==='anual')renderAnualTab();
   else if(curTab==='habitos'){const c=document.getElementById('pCalViewContainer');if(c){if(_pCalView==='mes')c.innerHTML=renderPortalCalMensual();else if(_pCalView==='res')c.innerHTML=renderResumen();else c.innerHTML=renderPortalCalSemanal();}gcalRender();}
   updateProgressBar();
 }
@@ -2326,7 +2332,7 @@ function gcalTodoHTML(){
     ${AK.map(k=>{const r=tot[k],acts=[...r.act.values()].sort((x,y)=>y.veces-x.veces).slice(0,4);
       return `<div style="padding:6px 0;border-bottom:1px solid var(--border);font-size:12px">
         <div style="display:flex;justify-content:space-between;gap:8px"><b style="color:${AC[k]}">${AIN[k]}</b>
-          <span>${r.veces} vez${r.veces===1?'':'es'} · <b>${fmtMin(r.min)||'0'}</b> <span style="color:var(--muted)">· último año ${anio[k].veces} · ${fmtMin(anio[k].min)||'0'}</span></span></div>
+          <span>${r.veces} ${r.veces===1?'vez':'veces'} · <b>${fmtMin(r.min)||'0'}</b> <span style="color:var(--muted)">· último año ${anio[k].veces} · ${fmtMin(anio[k].min)||'0'}</span></span></div>
         ${acts.length?`<div style="font-size:11px;color:var(--muted);margin-top:2px">${acts.map(v=>gcEsc(v.t)+' '+v.veces+'×').join(' · ')}</div>`:''}
       </div>`;}).join('')}
     <div style="font-size:12px;font-weight:700;margin:12px 0 2px">🤔 Eventos sin área del último año <span style="font-weight:400;color:var(--muted)">(${sin.length})</span></div>
@@ -2393,6 +2399,7 @@ function gcalRender(){
       <button onclick="gcalDesconectar()" style="padding:7px 11px;border-radius:8px;border:1px solid var(--border);background:transparent;color:var(--muted);font-size:11px;cursor:pointer">Desconectar</button></div>
     ${err}
     ${gcalConteoHTML()}
+    <div style="font-size:11.5px;line-height:1.6;background:var(--card);border:1px solid var(--border);border-radius:10px;padding:8px 12px;margin-top:8px">🏷 <b>Desde Google Calendar</b>: poné la etiqueta del área en el título o en la descripción del evento y cuenta directo, con su hora y su duración: ${areasTodas().map(([k,ico,nom])=>'<b>#'+hdEsc(String(nom).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\s+/g,''))+'</b> o '+ico).join(' · ')} · <b>#rutina</b>. Ej: «Pedro 18hs #fisica».</div>
     <div style="font-size:12px;font-weight:700;margin:10px 0 6px">Palabras que buscan en el título del evento <span style="font-weight:400;color:var(--muted)">(lo que escribís se suma a las automáticas · separadas por coma · <b>-palabra</b> saca una automática · abajo, cuántas veces cruzó cada una en el último año)</span></div>
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:8px">
       ${gcAreas().map(([k,ico,l,c])=>{const man=Array.isArray(curInsc.calClaves?.[k])?curInsc.calClaves[k].join(', '):'';return `<label style="font-size:11px;color:${c};font-weight:700">${ico} ${l}
@@ -3122,6 +3129,107 @@ function ciclosHTML(soloInterior){
   return `<div id="cicBox" style="background:var(--card2);border:1px solid var(--border);border-radius:12px;padding:14px;margin-bottom:14px">${interior}</div>`;
 }
 
+// ══════════════════════════════════════════════════════════════════════════════
+// 📅 RESUMEN ANUAL: por año calendario, sin importar programas ni períodos de 90 días.
+// En qué te enfocaste, qué hiciste, cuántas horas, y qué quedó sin completar (horas sin clasificar, días sin registro).
+// Datos: habDet (último año día por día) + calHist (años anteriores por mes) + sinAreaMes/rutinaMes + sueño, ánimo, registro, personas.
+// ══════════════════════════════════════════════════════════════════════════════
+var _anioSel=null;
+function anualAnios(){
+  const s=new Set();const add=k=>{if(/^\d{4}/.test(k))s.add(k.slice(0,4));};
+  [curInsc.habDet,curInsc.calHist,curInsc.sinAreaMes,curInsc.sueno,curInsc.suenoHist,curInsc.registro,curInsc.habTrack].forEach(o=>Object.keys(o||{}).forEach(add));
+  s.add(today().slice(0,4));
+  return [...s].sort().reverse();
+}
+function anualSet(y){_anioSel=y;renderAnualTab();}
+function renderAnualTab(){
+  const anios=anualAnios();if(!_anioSel||!anios.includes(_anioSel))_anioSel=anios[0];
+  const Y=_anioSel,ini=Y+'-01-01',fin=Y+'-12-31',hoy=today(),finReal=fin<hoy?fin:hoy;
+  const enY=k=>k.startsWith(Y);
+  const {AK,AC,AIN}=areasMapas();
+  // actividades: detalle diario + historial mensual del año
+  const tot=hdEtiquetar(hdSumarHist(hdResumen(ini,fin),enY));
+  const minAreas=AK.reduce((s,a)=>s+tot[a].min,0),vecesAreas=AK.reduce((s,a)=>s+tot[a].veces,0);
+  const ht=curInsc.habTrack||{};
+  const diasArea=a=>Object.keys(ht).filter(d=>enY(d)&&ht[d]&&ht[d][a]).length;
+  const diasActivos=Object.keys(ht).filter(d=>enY(d)&&Object.values(ht[d]||{}).some(Boolean)).length;
+  const diasAnio=Math.max(1,Math.round((new Date(finReal+'T12:00:00')-new Date(ini+'T12:00:00'))/864e5)+1);
+  // sin completar: horas de Google sin área + días sin nada registrado (solo donde hay detalle diario)
+  const SM=Object.entries(curInsc.sinAreaMes||{}).filter(([m])=>enY(m));
+  const minSin=SM.reduce((s,[,o])=>s+(o.min||0),0),nSin=SM.reduce((s,[,o])=>s+(o.n||0),0);
+  const RM=Object.entries(curInsc.rutinaMes||{}).filter(([m])=>enY(m));const minRut=RM.reduce((s,[,o])=>s+(o.min||0),0);
+  const desdeDet=lastNDays(365)[0];
+  const diasConDetalle=[];for(let d=(ini>desdeDet?ini:desdeDet);d<=finReal;d=perSumarDias(d,1))diasConDetalle.push(d);
+  const diasVacios=diasConDetalle.filter(d=>!Object.values(ht[d]||{}).some(Boolean)&&!Object.keys((curInsc.habDet||{})[d]||{}).length);
+  // sueño, ánimo, sesiones
+  const S=curInsc.sueno||{},SH=curInsc.suenoHist||{};
+  let sMin=0,sN=0;Object.entries(S).forEach(([d,x])=>{if(enY(d)&&x&&x.min){sMin+=x.min;sN++;}});Object.entries(SH).forEach(([m,o])=>{if(enY(m)){sMin+=o.min||0;sN+=o.noches||0;}});
+  const A=curInsc.animo||{};const ev=Object.entries(A).filter(([d,o])=>enY(d)&&o&&o.e).map(([,o])=>o.e);const av=Object.entries(A).filter(([d,o])=>enY(d)&&o&&o.a).map(([,o])=>o.a);
+  const prom=l=>l.length?(l.reduce((s,x)=>s+x,0)/l.length).toFixed(1).replace('.',','):'—';
+  let sesD=0,sesR=0;
+  Object.entries(curInsc.habDet||{}).forEach(([d,o])=>{if(!enY(d))return;Object.values(o||{}).forEach(l=>(l||[]).forEach(x=>{if(x.ses){/recibida/i.test(x.t)?sesR++:sesD++;}}));});
+  Object.entries(curInsc.calHist||{}).forEach(([m,o])=>{if(!enY(m))return;Object.values(o||{}).forEach(z=>Object.values(z.act||{}).forEach(x=>{if(/^sesi[oó]n dada/i.test(x.t))sesD+=x.veces||0;else if(/^sesi[oó]n recibida/i.test(x.t))sesR+=x.veces||0;}));});
+  // gráfico mes a mes por área
+  const pm=hdMinPorMes();const MES=['E','F','M','A','M','J','J','A','S','O','N','D'];
+  const cols=MES.map((l,i)=>{const k=Y+'-'+String(i+1).padStart(2,'0');return {l,o:pm[k]||{},sin:((curInsc.sinAreaMes||{})[k]||{}).min||0};});
+  const maxC=Math.max(1,...cols.map(c=>AK.reduce((s,a)=>s+(c.o[a]||0),0)+c.sin));
+  const grafico=`<div style="display:flex;align-items:flex-end;gap:5px;height:150px;padding-top:16px">${cols.map(c=>{const t=AK.reduce((s,a)=>s+(c.o[a]||0),0);const h=Math.round((t+c.sin)/maxC*120);
+      return `<div style="flex:1;display:flex;flex-direction:column;justify-content:flex-end;height:100%" title="${c.l}: ${fmtMin(t)||'0'} registradas · ${fmtMin(c.sin)||'0'} sin clasificar">
+        <div style="font-size:8.5px;color:var(--muted);text-align:center">${t?Math.round(t/60)+'h':''}</div>
+        <div style="display:flex;flex-direction:column-reverse;border-radius:4px 4px 0 0;overflow:hidden;height:${h}px">${AK.map(a=>c.o[a]?`<div style="background:${AC[a]};height:${c.o[a]/(t+c.sin)*100}%"></div>`:'').join('')}${c.sin?`<div style="background:repeating-linear-gradient(45deg,rgba(255,255,255,.18) 0 3px,transparent 3px 6px);height:${c.sin/(t+c.sin)*100}%"></div>`:''}</div></div>`;}).join('')}</div>
+    <div style="display:flex;gap:5px">${cols.map(c=>`<div style="flex:1;text-align:center;font-size:10px;color:var(--muted)">${c.l}</div>`).join('')}</div>
+    <div style="font-size:10.5px;color:var(--muted);margin-top:4px">Colores: tus áreas · rayado: horas de tu calendario sin clasificar</div>`;
+  // foco del año
+  const focos=(curInsc.foco||[]).map(f=>{const r=tot[f.area];const v=r&&r.act.get('foco:'+f.id);return {f,v};}).filter(x=>x.v);
+  // personas del año
+  const PS=curInsc.personasSemana||{};const cuentaP=new Map();Object.entries(PS).forEach(([k,v])=>{if(enY(k))(v.lista||[]).forEach(p=>{const n=p.toLowerCase();const x=cuentaP.get(n)||{p,n:0};x.n++;cuentaP.set(n,x);});});
+  const topP=[...cuentaP.values()].sort((a,b)=>b.n-a.n).slice(0,10);
+  const perCal=new Map();const addP=o=>Object.entries(o||{}).forEach(([p,v])=>{const k=p.toLowerCase();const x=perCal.get(k)||{p,min:0};x.min+=(v&&v[0])||0;perCal.set(k,x);});
+  Object.entries(curInsc.personas||{}).forEach(([d,o])=>{if(enY(d))addP(o);});Object.entries(curInsc.personasHist||{}).forEach(([m,o])=>{if(enY(m))addP(o);});
+  const topCal=[...perCal.values()].sort((a,b)=>b.min-a.min).slice(0,8);
+  // registro del año
+  const R=curInsc.registro||{};const reg=t=>Object.entries(R).filter(([d])=>enY(d)).flatMap(([d,l])=>(l||[]).filter(x=>x.tipo===t).map(x=>x.texto));
+  const pal=reg('palabra'),apr=reg('aprendizaje'),gra=reg('gratitud'),mejores=Object.keys(curInsc.diario||{}).filter(enY).length;
+  // puntajes de los ciclos que terminaron en el año
+  const PU=Object.values(curInsc.puntajes||{}).filter(p=>p&&p.hasta&&enY(p.hasta));
+  const promP=a=>{const l=PU.map(p=>(p.valores||{})[a]).filter(Boolean);return l.length?(l.reduce((s,x)=>s+x,0)/l.length).toFixed(1).replace('.',','):null;};
+
+  const caja=(t,body,extra)=>`<div style="background:var(--card2);border:1px solid var(--border);border-radius:14px;padding:14px;margin-bottom:14px;${extra||''}"><div style="font-size:14px;font-weight:800;color:var(--gl);margin-bottom:10px">${t}</div>${body}</div>`;
+  const kpi=(l,v,s)=>`<div style="flex:1;min-width:120px;background:var(--card);border:1px solid var(--border);border-radius:10px;padding:8px 10px"><div style="font-size:10.5px;color:var(--muted)">${l}</div><div style="font-size:18px;font-weight:800">${v}</div>${s?`<div style="font-size:10px;color:var(--muted)">${s}</div>`:''}</div>`;
+  const pctSin=minAreas+minSin?Math.round(minSin*100/(minAreas+minSin)):0;
+  document.getElementById('mainContent').innerHTML=`
+    <div style="display:flex;align-items:baseline;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:12px">
+      <div><div style="font-size:18px;font-weight:800;color:var(--gl)">📅 Resumen anual</div><div style="font-size:12px;color:var(--muted)">Tu año completo, más allá de los programas y los ciclos</div></div>
+      <div style="display:flex;gap:5px;flex-wrap:wrap">${anios.map(y=>`<button onclick="anualSet('${y}')" style="padding:5px 13px;border-radius:14px;border:1px solid ${y===Y?'var(--gold)':'var(--border)'};background:${y===Y?'rgba(201,168,76,.15)':'transparent'};color:${y===Y?'var(--gl)':'var(--muted)'};font-size:12px;font-weight:700;cursor:pointer">${y}</button>`).join('')}</div></div>
+    <div style="display:flex;gap:7px;flex-wrap:wrap;margin-bottom:14px">
+      ${kpi('⏱ Horas registradas',fmtMin(minAreas)||'0',vecesAreas+' actividades')}
+      ${kpi('📆 Días activos',diasActivos,ini<desdeDet?'con detalle diario desde '+fmtDate(desdeDet):'de '+diasAnio+' días'+(Y===hoy.slice(0,4)?' (hasta hoy)':''))}
+      ${kpi('❓ Horas sin clasificar',fmtMin(minSin)||'0',nSin+' eventos · '+pctSin+'% del tiempo')}
+      ${kpi('🌀 Sesiones',sesD+sesR,sesD+' dadas · '+sesR+' recibidas')}
+      ${kpi('😴 Sueño',sN?fmtMin(sMin/sN):'—',sN?sN+' noches':'')}
+      ${kpi('⚡ Energía · 😊 Ánimo',prom(ev)+' · '+prom(av),ev.length?ev.length+' días marcados':'')}
+    </div>
+    ${caja('🎯 En qué te enfocaste',`${grafico}
+      <div style="margin-top:14px">${AK.map(a=>{const r=tot[a];const acts=[...r.act.values()].sort((x,y)=>y.min-x.min||y.veces-x.veces).slice(0,4);const pp=promP(a);
+        return `<div style="padding:7px 0;border-bottom:1px solid var(--border)">
+          <div style="display:flex;justify-content:space-between;gap:8px;font-size:12.5px"><b style="color:${AC[a]}">${AIN[a]}</b>
+            <span><b>${fmtMin(r.min)||'0'}</b> <span style="color:var(--muted);font-size:11px">· ${r.veces} ${r.veces===1?'vez':'veces'}${ini<desdeDet?'':' · '+diasArea(a)+' días'} · ${minAreas?Math.round(r.min*100/minAreas):0}%${pp?' · puntaje '+pp:''}</span></span></div>
+          ${acts.length?`<div style="font-size:11px;color:var(--muted);margin-top:2px">${acts.map(v=>(v.foco?'🎯 ':'')+hdEsc(v.t)+' '+(v.min?fmtMin(v.min):v.veces+'×')).join(' · ')}</div>`:''}</div>`;}).join('')}</div>
+      ${focos.length?`<div style="font-size:12px;font-weight:700;margin:12px 0 4px">🎯 Tu foco en ${Y}</div>${focos.map(({f,v})=>`<div style="font-size:12px;padding:2px 0">${(areasTodas().find(x=>x[0]===f.area)||[,'⭐'])[1]} ${hdEsc(f.nombre)}: <b>${v.veces} veces</b>${v.min?' · '+fmtMin(v.min):''}</div>`).join('')}`:''}`)}
+    ${caja('❓ Lo que quedó sin completar',`
+      <div style="font-size:12.5px;line-height:1.7">⏳ <b>${fmtMin(minSin)||'0'}</b> de tu calendario <b>sin clasificar</b> (${nSin} eventos)${minRut?' · 🧺 '+fmtMin(minRut)+' de rutina':''}.
+        ${minSin?'Clasificalos en Hábitos → panel del calendario → «Ver todo lo que encontré», o tocando cada día.':''}</div>
+      <div style="font-size:12.5px;line-height:1.7;margin-top:4px">📭 <b>${diasVacios.length}</b> día${diasVacios.length===1?'':'s'} sin nada registrado${diasConDetalle.length&&diasConDetalle[0]>ini?' <span style="color:var(--muted);font-size:11px">(desde '+fmtDate(diasConDetalle[0])+', antes solo hay resumen por mes)</span>':''}.</div>
+      ${diasVacios.length?`<div style="display:flex;flex-wrap:wrap;gap:4px;margin-top:6px">${diasVacios.slice(-40).reverse().map(d=>`<button onclick="showPortalCalDayModal('${d}')" style="padding:2px 8px;border-radius:10px;border:1px solid var(--border);background:transparent;color:var(--text);font-size:11px;cursor:pointer">${fmtDate(d)}</button>`).join('')}${diasVacios.length>40?'<span style="font-size:11px;color:var(--muted)">… y '+(diasVacios.length-40)+' más</span>':''}</div>`:''}`)}
+    ${topP.length||topCal.length?caja('👥 Con quién',`
+      ${topP.length?`<div style="font-size:12px;margin-bottom:6px"><b>Tus 5 de cada semana</b> (las que más se repiten): ${topP.map(x=>hdEsc(x.p)+(x.n>1?' ×'+x.n:'')).join(' · ')}</div>`:''}
+      ${topCal.length?`<div style="font-size:11.5px;color:var(--muted)">📅 Según tu calendario: ${topCal.map(x=>hdEsc(x.p)+(x.min?' '+fmtMin(x.min):'')).join(' · ')}</div>`:''}`):''}
+    ${pal.length||apr.length||gra.length||mejores?caja('📓 Tu año en palabras',`
+      ${pal.length?`<div style="font-size:12.5px;margin-bottom:6px">🔤 ${pal.slice(-30).map(t=>'<b>'+hdEsc(t)+'</b>').join(' · ')}</div>`:''}
+      <div style="font-size:12px;color:var(--muted)">💡 ${apr.length} aprendizaje${apr.length===1?'':'s'} · 🙏 ${gra.length} gratitud${gra.length===1?'':'es'} · ✨ ${mejores} «lo mejor del día»</div>`):''}
+  `;
+}
+
 // ── Áreas: las 4 base + las extra del programa (curProg.areasExtra, se definen en el admin → Programas) ──
 const AREAS_BASE=[['espiritual','🌀','Espiritual','#8B5CF6'],['mental','🧠','Mental','#3B82F6'],['fisica','💪','Física','#10B981'],['social','🤝','Social','#EAB308']];
 const AK4=AREAS_BASE.map(a=>a[0]);
@@ -3466,6 +3574,7 @@ function showPortalCalDayModal(ds){
     </div>
     <div style="font-size:10px;font-weight:700;color:var(--muted);margin-bottom:7px;text-transform:uppercase;letter-spacing:1px">H — Hábitos</div>
     ${rowsH}
+    ${sdHTML(ds)}
     ${(()=>{const r=(curInsc.rutina||{})[ds];return r&&r.n?`<div style="font-size:11px;color:var(--muted);margin:8px 0 0;padding:6px 10px;background:var(--card2);border-radius:8px">🧺 Rutina: ${r.t.map(hdEsc).join(' · ')}${r.min?' · <b>'+fmtMin(r.min)+'</b>':''}</div>`:'';})()}
     ${sueModalHTML(ds)}
     ${anCheckinHTML(ds,false)}
@@ -3552,6 +3661,33 @@ function hdMover(ds,a,i,dest){
   saveProgress(()=>{if(x.src==='cal')gcalSincronizar(true);});
   hdRefrescar(ds);
   toast('↪ «'+titulo+'» → '+nomDest+(n>1?' ('+n+' veces)':''));
+}
+// 📅 SIN CLASIFICAR ESTE DÍA (curInsc.sinAreaDia, últimos 90 días): se asignan ahí mismo y queda aprendido
+function sdLista(ds){const oc=curInsc.calOcultos||{};return ((curInsc.sinAreaDia||{})[ds]||[]).filter(x=>!oc[gcalTituloClave(x.t)]);}
+function sdAsignar(ds,i,dest){
+  const x=sdLista(ds)[i];if(!x)return;const tn=gcalTituloClave(x.t);
+  if(dest==='rutina')curInsc.rutinaClaves=[...new Set([...(Array.isArray(curInsc.rutinaClaves)?curInsc.rutinaClaves:((_gc.info&&_gc.info.rutinaClaves)||[])),tn])];
+  else if(dest==='sueno')curInsc.suenoClaves=[...new Set([...(curInsc.suenoClaves&&curInsc.suenoClaves.length?curInsc.suenoClaves:['dormir','sueño']),tn])];
+  else if(dest==='ocultar'){curInsc.calOcultos=curInsc.calOcultos||{};curInsc.calOcultos[tn]=true;}
+  else{curInsc.calClaves=curInsc.calClaves||{};curInsc.calClaves[dest]=[...new Set([...(Array.isArray(curInsc.calClaves[dest])?curInsc.calClaves[dest]:[]),tn])];}
+  // se saca ya de la lista; al volver a leer el calendario aparece en su área (y en todos los días que tenga ese nombre)
+  const l=(curInsc.sinAreaDia||{})[ds]||[];const j=l.indexOf(x);if(j>=0)l.splice(j,1);
+  saveProgress(()=>{if(dest!=='ocultar')gcalSincronizar(true);});
+  hdRefrescar(ds);
+  const nom=dest==='rutina'?'🧺 Rutina':dest==='sueno'?'😴 Sueño':dest==='ocultar'?'oculto':(areasMapas().AIN[dest]||dest);
+  toast('«'+x.t+'» → '+nom+(dest!=='ocultar'?' (también las otras veces)':''));
+}
+function sdHTML(ds){
+  const L=sdLista(ds);if(!L.length)return '';
+  const b=(fn,ico,t,col)=>`<button onclick="${fn}" title="${hdEsc(t)}" style="width:28px;height:28px;border-radius:7px;border:1px solid ${col}66;background:transparent;cursor:pointer;font-size:13px">${ico}</button>`;
+  return `<div style="font-size:10px;font-weight:700;color:var(--muted);margin:12px 0 7px;text-transform:uppercase;letter-spacing:1px">📅 Sin clasificar este día</div>
+   <div style="padding:8px 10px;background:var(--card2);border-radius:8px">
+    ${L.map((x,i)=>`<div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;padding:4px 0;border-bottom:1px solid var(--border)">
+      <span style="flex:1;min-width:120px;font-size:12px">${hdEsc(x.t)} <span style="color:var(--muted);font-size:10.5px">${x.h||''}${x.min?' · '+fmtMin(x.min):''}</span></span>
+      ${areasTodas().map(([k,ico,nom,col])=>b(`sdAsignar('${ds}',${i},'${k}')`,ico,nom,col)).join('')}
+      ${b(`sdAsignar('${ds}',${i},'rutina')`,'🧺','Rutina','#9CA3AF')}${b(`sdAsignar('${ds}',${i},'sueno')`,'😴','Sueño','#7DD3FC')}${b(`sdAsignar('${ds}',${i},'ocultar')`,'🙈','Ocultar','#888888')}</div>`).join('')}
+    <div style="font-size:10.5px;color:var(--muted);margin-top:6px">Lo que elijas queda aprendido. Desde Google también podés ponerle <b>#fisica</b>, <b>#accion</b>… o el ícono (💪 🧩…) en el título o la descripción.</div>
+   </div>`;
 }
 function hdDetalleHTML(ds,a,col){
   const lista=hdGet(ds,a);
@@ -3692,7 +3828,7 @@ function hdTiempoHTML(){
     ${AK.map(a=>{const r=tot[a],acts=[...r.act.values()].sort((x,y)=>y.min-x.min||y.veces-x.veces);
       return `<div style="margin-bottom:12px">
         <div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:4px"><span style="font-weight:700">${AI[a]}</span>
-          <span><b style="color:${AC[a]}">${fmtMin(r.min)||'—'}</b> <span style="color:var(--muted);font-size:10.5px">· ${r.veces} vez${r.veces===1?'':'es'} · esta semana ${fmtMin(sem[a].min)||'0'}</span></span></div>
+          <span><b style="color:${AC[a]}">${fmtMin(r.min)||'—'}</b> <span style="color:var(--muted);font-size:10.5px">· ${r.veces} ${r.veces===1?'vez':'veces'} · esta semana ${fmtMin(sem[a].min)||'0'}</span></span></div>
         <div style="background:var(--border);border-radius:20px;height:6px;overflow:hidden;margin-bottom:5px"><div style="background:${AC[a]};height:100%;width:${Math.round(r.min/maxA*100)}%"></div></div>
         ${acts.slice(0,5).map(v=>`<div style="display:flex;gap:8px;font-size:11.5px;padding:2px 0 2px 10px;color:var(--muted)"><span style="flex:1;color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${v.foco?'🎯 ':''}${hdEsc(v.t)}${v.titulos&&v.titulos.size>1?` <span title="${hdEsc([...v.titulos.keys()].join(' · '))}" style="color:var(--muted);font-size:10px">+${v.titulos.size-1} parecida${v.titulos.size>2?'s':''}</span>`:''}</span><span>${v.veces}×</span><span style="min-width:56px;text-align:right;color:${AC[a]}">${fmtMin(v.min)||'—'}</span><span style="min-width:70px;text-align:right">${v.conMin?'~'+fmtMin(v.min/v.conMin)+' c/u':''}</span></div>`).join('')}
       </div>`;}).join('')}
