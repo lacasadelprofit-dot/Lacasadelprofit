@@ -1,0 +1,1095 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>La Casa del Profit — Dimensión de Expansión Espiritual</title>
+<meta name="description" content="La Casa del Profit: un espacio para el desarrollo del ser. Dimensión de Expansión Espiritual.">
+<meta property="og:title" content="La Casa del Profit">
+<meta property="og:description" content="Un espacio para el desarrollo del ser. La salida es hacia adentro.">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<style>
+:root{
+  --bg:#080a04;
+  --gold:#C9A84C;
+  --gold-l:#f3e0a8;
+  --lav:#b9a8e8;
+  --text:#e9e4d6;
+  --muted:#9c968a;
+  --line:rgba(201,168,76,.18);
+  --persp:1200px;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html{background:var(--bg)}
+body{background:var(--bg);color:var(--text);font-family:"Segoe UI",system-ui,sans-serif;
+  -webkit-font-smoothing:antialiased;overflow-x:hidden;line-height:1.6}
+a{color:inherit}
+
+/* ───────── tipografía ───────── */
+.label{color:var(--gold);font-size:.62rem;text-transform:uppercase;letter-spacing:.3em;font-weight:600}
+.titular{font-size:clamp(2.4rem,7vw,6rem);font-weight:700;text-transform:uppercase;
+  letter-spacing:.02em;line-height:.95;color:var(--gold-l);
+  text-shadow:0 0 40px rgba(201,168,76,.35),0 0 90px rgba(201,168,76,.18)}
+.lav{color:var(--lav)}
+.dorado{color:var(--gold)}
+
+/* ───────── HERO PINNED ───────── */
+#track{position:relative;height:600vh}
+#pin{position:sticky;top:0;height:100vh;height:100svh;overflow:hidden;background:var(--bg)}
+#escena{position:absolute;inset:0;perspective:var(--persp);perspective-origin:50% 50%;
+  display:flex;align-items:center;justify-content:center}
+#emblema{position:relative;width:min(82vmin,680px);aspect-ratio:1;transform-style:preserve-3d;will-change:transform}
+.capa{position:absolute;inset:0;width:100%;height:100%;overflow:visible;will-change:transform,opacity}
+.capa *{fill:none;vector-effect:none;stroke-linecap:round;stroke-linejoin:round}
+.capa-flor{stroke:var(--gold);stroke-opacity:.55}
+.capa-casa{stroke:var(--gold-l)}
+.capa-espiral{stroke:var(--gold)}
+/* viñeta radial: el centro respira */
+#vineta{position:absolute;inset:0;pointer-events:none;z-index:2;
+  background:radial-gradient(ellipse at 50% 50%,rgba(8,10,4,0) 0%,rgba(8,10,4,0) 35%,rgba(8,10,4,.75) 75%,var(--bg) 100%)}
+#halo{position:absolute;inset:0;pointer-events:none;z-index:1;
+  background:radial-gradient(circle at 50% 50%,rgba(201,168,76,.10),rgba(201,168,76,0) 45%)}
+
+#titulares{position:absolute;inset:0;z-index:5;pointer-events:none}
+.fase{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;
+  text-align:center;padding:0 16px;gap:22px;opacity:0;will-change:opacity,transform}
+.fase .titular{max-width:14ch}
+.fase:first-child{opacity:1}
+
+#scroll-hint{position:absolute;left:50%;bottom:28px;transform:translateX(-50%);z-index:6;
+  display:flex;flex-direction:column;align-items:center;gap:10px;color:var(--muted);font-size:.6rem;
+  letter-spacing:.3em;text-transform:uppercase;transition:opacity .4s}
+#scroll-hint i{display:block;width:1px;height:38px;background:linear-gradient(var(--gold),transparent);
+  animation:hint 2.2s ease-in-out infinite;transform-origin:top}
+@keyframes hint{0%{transform:scaleY(0);opacity:1}60%{transform:scaleY(1);opacity:1}100%{transform:scaleY(1);opacity:0}}
+
+/* ───────── SECCIONES ───────── */
+section.bloque{position:relative;padding:clamp(90px,16vh,180px) clamp(16px,6vw,96px);max-width:1280px;margin:0 auto}
+.grid-asim{display:grid;grid-template-columns:1.15fr .85fr;gap:clamp(32px,6vw,110px);align-items:end}
+.grid-asim.inv{grid-template-columns:.85fr 1.15fr}
+.grid-asim.inv>:first-child{order:2}
+.grid-asim.inv>:last-child{order:1}
+.decl{font-size:clamp(1.9rem,4.4vw,3.9rem);font-weight:700;line-height:1.02;text-transform:uppercase;letter-spacing:.01em;color:var(--gold-l)}
+.decl em{font-style:normal;color:var(--lav)}
+/* frase que se enciende palabra por palabra */
+.frase{font-size:clamp(2.2rem,6.2vw,5.6rem);line-height:.98;max-width:16ch}
+.frase .w{display:inline-block;opacity:.12;filter:blur(3px);transform:translateY(.12em);
+  transition:opacity .5s ease,filter .5s ease,transform .6s ease,text-shadow .6s ease}
+.frase .w.on{opacity:1;filter:none;transform:none;text-shadow:0 0 40px rgba(201,168,76,.3)}
+/* letanía */
+.somos-head{align-self:start;position:sticky;top:18vh;display:flex;flex-direction:column;gap:22px}
+.somos-tit{font-size:clamp(2.4rem,6vw,5.4rem);font-weight:700;text-transform:uppercase;line-height:.92;letter-spacing:.02em;
+  color:var(--gold-l);text-shadow:0 0 40px rgba(201,168,76,.3)}
+.somos-hilo{width:10px;height:28vh;min-height:140px;overflow:visible}
+#somos .grid-asim{align-items:start}
+.letania{padding-top:clamp(0px,8vh,90px)}
+.letania li.lav{color:var(--lav)}
+.somos-hilo path{fill:none;stroke:var(--gold);stroke-width:1.2;vector-effect:non-scaling-stroke;
+  stroke-dasharray:1 1;stroke-dashoffset:1;filter:drop-shadow(0 0 4px rgba(201,168,76,.6))}
+.letania{list-style:none;display:flex;flex-direction:column;gap:clamp(14px,2.4vh,24px)}
+.letania li{font-size:clamp(1.1rem,1.9vw,1.55rem);line-height:1.3;color:var(--text);
+  opacity:0;transform:translateX(-22px);filter:blur(4px);
+  transition:opacity .9s ease,transform 1s cubic-bezier(.2,.8,.2,1),filter .9s ease}
+.letania li.on{opacity:1;transform:none;filter:none}
+.letania li.final{font-size:clamp(1.5rem,3vw,2.5rem);font-weight:700;text-transform:uppercase;line-height:1.02;
+  color:var(--gold-l);margin-top:clamp(12px,3vh,30px);text-shadow:0 0 40px rgba(201,168,76,.3)}
+.parrafo-col{display:flex;flex-direction:column;gap:18px}
+.letania.corta li{font-size:clamp(1.05rem,1.7vw,1.35rem)}
+/* impacto */
+/* herramientas */
+.herr-list{margin-top:clamp(40px,6vh,70px);display:flex;flex-direction:column;gap:32px}
+.herr-cat-t{margin-bottom:18px}
+.herr-grid{display:flex;flex-wrap:wrap;gap:10px}
+.herr{all:unset;cursor:pointer;display:inline-flex;align-items:center;gap:9px;padding:10px 18px 10px 14px;
+  border:1px solid rgba(201,168,76,.28);border-radius:999px;transition:border-color .25s,background .25s,box-shadow .25s}
+.herr:hover,.herr:focus-visible{border-color:var(--gold);background:rgba(201,168,76,.07);box-shadow:0 0 18px rgba(201,168,76,.15)}
+.herr-ico{display:flex;width:19px;height:19px}
+.ico{width:100%;height:100%;fill:none;stroke:var(--gold);stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;overflow:visible}
+.ses-ico{display:flex;width:20px;height:20px;flex:none}
+.herr-nom{font-size:.98rem;font-weight:500;color:var(--gold-l);line-height:1.2}
+.herr-directo{margin-top:40px;color:var(--muted);font-size:.95rem}
+.herr-directo a{color:var(--gold-l);text-decoration:none;border-bottom:1px solid rgba(201,168,76,.4)}
+.kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:clamp(24px,4vw,60px)}
+.kpi{display:flex;flex-direction:column;gap:12px;border-top:1px solid var(--line);padding-top:22px}
+.kpi:nth-child(2){margin-top:clamp(0px,4vw,50px)}
+.kpi:nth-child(3){margin-top:clamp(0px,8vw,100px)}
+.kpi-n{font-size:clamp(2.8rem,6.5vw,5.5rem);font-weight:700;line-height:.9;color:var(--gold-l);
+  text-shadow:0 0 40px rgba(201,168,76,.28);font-variant-numeric:tabular-nums}
+.kpi-l{color:var(--muted);font-size:.95rem;max-width:26ch}
+/* botón fijo */
+.flotante{position:fixed;right:20px;bottom:20px;z-index:40;white-space:nowrap;display:inline-flex;align-items:center;gap:10px;
+  padding:13px 22px 13px 18px;border-radius:999px;text-decoration:none;font-size:.74rem;font-weight:600;letter-spacing:.16em;text-transform:uppercase;
+  color:#1a1405;background:linear-gradient(135deg,var(--gold-l),var(--gold));box-shadow:0 8px 30px rgba(0,0,0,.5),0 0 26px rgba(201,168,76,.3);
+  opacity:0;transform:translateY(18px);pointer-events:none;transition:opacity .45s ease,transform .45s ease}
+.flotante.ver{opacity:1;transform:none;pointer-events:auto}
+.flotante svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+@media (max-width:760px){.flotante{left:50%;right:auto;bottom:16px;transform:translate(-50%,18px)}.flotante.ver{transform:translate(-50%,0)}}
+/* modales */
+.modal{position:fixed;inset:0;z-index:50;display:flex;align-items:center;justify-content:center;padding:16px;
+  background:rgba(4,5,2,.82);backdrop-filter:blur(6px);opacity:0;pointer-events:none;transition:opacity .3s}
+.modal.open{opacity:1;pointer-events:auto}
+.modal-caja{position:relative;width:min(560px,100%);max-height:88vh;overflow:auto;background:#0e1108;
+  border:1px solid rgba(201,168,76,.3);border-radius:18px;padding:clamp(22px,4vw,36px);display:flex;flex-direction:column;gap:16px;
+  box-shadow:0 0 80px rgba(201,168,76,.12);transform:translateY(16px);transition:transform .35s}
+.modal.open .modal-caja{transform:none}
+.modal-x{all:unset;cursor:pointer;position:absolute;top:14px;right:16px;color:var(--muted);font-size:1rem;padding:6px}
+.modal-top{display:flex;align-items:center;gap:14px;padding-right:28px}
+.modal-top h3{font-size:1.35rem;color:var(--gold-l);line-height:1.15;text-transform:uppercase;letter-spacing:.03em}
+.modal-ico{display:flex;width:40px;height:40px;flex:none}
+.modal-desc{color:var(--text);opacity:.85;font-size:.95rem;white-space:pre-line}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chips:empty{display:none}
+.chip{font-size:.7rem;letter-spacing:.12em;text-transform:uppercase;color:var(--gold-l);border:1px solid rgba(201,168,76,.35);border-radius:999px;padding:5px 12px}
+.facs{display:flex;flex-wrap:wrap;gap:10px}
+.fac{all:unset;cursor:pointer;display:flex;align-items:center;gap:10px;padding:8px 14px 8px 8px;border:1px solid var(--line);border-radius:999px;transition:border-color .25s,background .25s}
+.fac:hover{border-color:var(--gold);background:rgba(201,168,76,.06)}
+.av{width:34px;height:34px;border-radius:50%;background:#1c2010 center/cover;color:var(--gold);display:flex;align-items:center;justify-content:center;font-size:.75rem;font-weight:700;flex:none}
+.av-lg{width:60px;height:60px;font-size:1.1rem;border:1px solid rgba(201,168,76,.4)}
+.insta{color:var(--gold);display:flex;padding:8px;border:1px solid var(--line);border-radius:50%}
+.ses-list{display:flex;flex-direction:column;gap:8px}
+.ses{display:flex;align-items:center;gap:12px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;text-decoration:none;color:var(--text);transition:border-color .25s,background .25s}
+.ses:hover{border-color:var(--gold);background:rgba(201,168,76,.06)}
+.ses.act{border-color:rgba(201,168,76,.6);background:rgba(201,168,76,.08)}
+.ses-nom{flex:1}
+.ses-pr{color:var(--gold-l);font-size:.85rem;white-space:nowrap}
+.modal-cta{text-align:center;margin-top:6px}
+.parrafo{color:var(--muted);font-size:1.02rem;max-width:42ch}
+.parrafo strong{color:var(--text);font-weight:600}
+.sec-head{display:flex;flex-direction:column;gap:18px;margin-bottom:clamp(48px,8vh,90px)}
+.sec-head h2{font-size:clamp(2rem,5vw,4rem);font-weight:700;text-transform:uppercase;line-height:.95;letter-spacing:.02em;color:var(--gold-l);
+  text-shadow:0 0 40px rgba(201,168,76,.22)}
+.sep{height:1px;background:linear-gradient(90deg,transparent,var(--line),transparent);max-width:1280px;margin:0 auto}
+
+/* emblema: tres columnas */
+.tres{display:grid;grid-template-columns:repeat(3,1fr);gap:clamp(28px,4vw,64px)}
+.pieza{display:flex;flex-direction:column;gap:18px}
+.pieza:nth-child(2){margin-top:clamp(0px,6vw,80px)}
+.pieza:nth-child(3){margin-top:clamp(0px,12vw,160px)}
+.pieza svg{width:100%;max-width:220px;aspect-ratio:1;overflow:visible}
+.pieza svg *{fill:none;stroke:var(--gold);stroke-linecap:round;stroke-linejoin:round}
+.pieza h3{font-size:1.5rem;text-transform:uppercase;letter-spacing:.04em;font-weight:700;color:var(--gold-l);line-height:1}
+.pieza .sub{color:var(--lav);font-size:.95rem}
+.pieza p{color:var(--muted);font-size:.98rem;max-width:34ch}
+
+/* misión */
+.cifra{font-size:clamp(3.6rem,13vw,11rem);font-weight:700;line-height:.85;letter-spacing:-.01em;color:var(--gold-l);
+  text-shadow:0 0 60px rgba(201,168,76,.3);font-variant-numeric:tabular-nums}
+.cifra-sub{font-size:clamp(1rem,2vw,1.35rem);color:var(--lav);margin-top:14px;max-width:26ch;line-height:1.3}
+.barra{position:relative;height:2px;background:rgba(201,168,76,.12);margin-top:42px;overflow:visible}
+.barra-fill{position:absolute;left:0;top:0;bottom:0;width:0;background:linear-gradient(90deg,var(--gold),var(--gold-l));
+  box-shadow:0 0 14px rgba(201,168,76,.55);transition:width 2.4s cubic-bezier(.22,.8,.2,1)}
+.barra-hoy{position:absolute;right:-6px;top:-5px;width:12px;height:12px;border-radius:50%;background:var(--gold-l);
+  box-shadow:0 0 14px var(--gold)}
+.pasos{list-style:none;display:flex;flex-wrap:wrap;gap:10px 26px;margin-top:34px}
+.pasos li{font-size:.62rem;letter-spacing:.22em;text-transform:uppercase;color:var(--muted);display:flex;align-items:center;gap:8px}
+.pasos li::before{content:"";width:7px;height:7px;border-radius:50%;border:1px solid var(--gold)}
+.pasos li.ok::before{background:var(--gold);box-shadow:0 0 8px var(--gold)}
+.pasos li.ok b{color:var(--gold)}
+.pasos li.act{color:var(--gold-l)}
+.pasos li.act::before{animation:latido 1.8s ease-in-out infinite}
+@keyframes latido{50%{box-shadow:0 0 0 5px rgba(201,168,76,.18)}}
+.vision{text-align:center;display:flex;flex-direction:column;align-items:center}
+.vision .parrafo{max-width:38ch}
+.vision-num{font-size:clamp(3rem,10vw,8.5rem);font-weight:700;line-height:.9;margin-top:22px;color:transparent;
+  -webkit-text-stroke:1px rgba(243,224,168,.7);text-shadow:0 0 50px rgba(201,168,76,.18)}
+.barra-txt{display:flex;justify-content:space-between;margin-top:14px;font-size:.62rem;letter-spacing:.25em;text-transform:uppercase;color:var(--muted)}
+.barra-txt b{color:var(--gold);font-weight:600}
+
+/* cierre */
+.cierre{text-align:center;display:flex;flex-direction:column;align-items:center;gap:28px}
+.cierre .titular{max-width:16ch}
+.botones{display:flex;gap:14px;flex-wrap:wrap;justify-content:center;margin-top:10px}
+.btn{display:inline-block;padding:15px 30px;border-radius:999px;font-size:.78rem;letter-spacing:.18em;text-transform:uppercase;
+  text-decoration:none;font-weight:600;transition:transform .25s,box-shadow .25s,background .25s}
+.btn-oro{background:linear-gradient(135deg,var(--gold-l),var(--gold));color:#1a1405;box-shadow:0 0 30px rgba(201,168,76,.25)}
+.btn-oro:hover{transform:translateY(-2px);box-shadow:0 0 44px rgba(201,168,76,.45)}
+.btn-linea{border:1px solid rgba(201,168,76,.45);color:var(--gold-l)}
+.btn-linea:hover{background:rgba(201,168,76,.08);transform:translateY(-2px)}
+
+footer{text-align:center;padding:60px 16px 70px;border-top:1px solid var(--line);display:flex;flex-direction:column;gap:6px}
+footer .f1{font-size:.8rem;letter-spacing:.3em;text-transform:uppercase;color:var(--gold)}
+footer .f2{font-size:.85rem;color:var(--lav)}
+footer .f3{margin-top:18px;align-self:center;display:inline-flex;align-items:center;gap:8px;color:var(--gold-l);text-decoration:none;
+  font-size:.78rem;letter-spacing:.12em;padding:9px 16px;border:1px solid var(--line);border-radius:999px;transition:border-color .25s,background .25s}
+footer .f3:hover{border-color:var(--gold);background:rgba(201,168,76,.06)}
+footer .f3 svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+
+/* fondo fijo con el emblema */
+#track{z-index:2}
+section.bloque,.sep,footer{position:relative;z-index:1}
+#fondo{position:fixed;inset:0;z-index:0;pointer-events:none;display:flex;align-items:center;justify-content:center;
+  opacity:0;transition:opacity 1.4s ease}
+#fondo.ver{opacity:1}
+.fondo-luz{position:absolute;inset:0;
+  background:radial-gradient(circle at 50% 50%,rgba(52,38,6,.55) 0%,rgba(24,19,4,.35) 28%,rgba(8,10,4,0) 62%);
+  animation:luz 9s ease-in-out infinite}
+.fondo-capa{position:absolute;width:min(92vmin,780px);aspect-ratio:1;overflow:visible}
+.fondo-capa *{fill:none;stroke-linecap:round;stroke-linejoin:round}
+/* espiral infinito: al achicarse por 1/φ queda idéntico a sí mismo → bucle sin corte */
+.fondo-tunel{position:absolute;width:150vmax;height:150vmax;overflow:visible;
+  -webkit-mask:radial-gradient(circle,transparent 0,#000 7%,#000 30%,transparent 48%);
+          mask:radial-gradient(circle,transparent 0,#000 7%,#000 30%,transparent 48%)}
+#tunelG{transform-origin:0 0;animation:adentro 4.5s linear infinite;will-change:transform}
+.fondo-flor{stroke:var(--gold);stroke-width:.8;opacity:.2;animation:girar 180s linear infinite,flor-pulso 9s ease-in-out infinite}
+@keyframes flor-pulso{50%{opacity:.3}}
+#tunelG path{fill:none;stroke:var(--gold);stroke-linecap:round}
+#tunelG .brazo2{stroke:var(--gold-l)}
+#tunelG circle{fill:var(--gold-l)}
+@keyframes adentro{from{transform:scale(1)}to{transform:scale(.6180340)}}
+.fondo-casa{stroke:var(--gold-l);stroke-width:1.6;opacity:.2;animation:respirar 7s ease-in-out infinite;
+  filter:drop-shadow(0 0 6px rgba(201,168,76,.5))}
+@keyframes girar{to{transform:rotate(360deg)}}
+@keyframes respirar{50%{opacity:.32;transform:scale(1.025)}}
+@keyframes luz{50%{opacity:.7}}
+
+/* parallax + reveals */
+[data-par]{will-change:transform}
+.rv{opacity:0;transform:translateY(28px);transition:opacity 1s ease,transform 1.1s cubic-bezier(.2,.8,.2,1)}
+.rv.on{opacity:1;transform:none}
+
+/* ───────── MOBILE ───────── */
+@media (max-width:760px){
+  :root{--persp:900px}
+  #track{height:400vh}
+  .grid-asim,.grid-asim.inv{grid-template-columns:1fr;align-items:start}
+  .grid-asim.inv>:first-child,.grid-asim.inv>:last-child{order:0}
+  .tres{grid-template-columns:1fr;gap:64px}
+  .pieza:nth-child(2),.pieza:nth-child(3){margin-top:0}
+  .pieza svg{max-width:170px}
+  .fase{gap:16px}
+}
+
+/* ───────── REDUCED MOTION ───────── */
+@media (prefers-reduced-motion:reduce){
+  #track{height:auto}
+  #pin{position:relative;height:100vh;height:100svh}
+  .rv{opacity:1;transform:none;transition:none}
+  #scroll-hint i{animation:none}
+  .barra-fill{transition:none}
+  .frase .w,.letania li{opacity:1;filter:none;transform:none;transition:none}
+  .somos-hilo path{stroke-dashoffset:0}
+  #tunelG,.fondo-casa,.fondo-luz,.fondo-flor{animation:none}
+}
+@media (max-width:760px){
+  .kpis{grid-template-columns:1fr;gap:34px}
+  .kpi:nth-child(2),.kpi:nth-child(3){margin-top:0}
+  .herr-grid{gap:8px}
+  .herr{padding:8px 13px 8px 10px;gap:7px}
+  .herr-nom{font-size:.86rem}
+  .herr-ico{width:16px;height:16px}
+  .somos-head{position:relative;top:0}
+  .somos-hilo{display:none}
+  .letania{padding-top:0}
+}
+</style>
+</head>
+<body>
+
+<!-- ═════════ HERO PINNED ═════════ -->
+<div id="track">
+  <div id="pin">
+    <div id="halo"></div>
+    <div id="escena" aria-hidden="true">
+      <div id="emblema">
+        <svg class="capa capa-flor" id="capaFlor" viewBox="-170 -170 340 340" aria-hidden="true"></svg>
+        <svg class="capa capa-casa" id="capaCasa" viewBox="-170 -170 340 340" aria-hidden="true"></svg>
+        <svg class="capa capa-espiral" id="capaEspiral" viewBox="-170 -170 340 340" aria-hidden="true"></svg>
+      </div>
+    </div>
+    <div id="vineta"></div>
+
+    <div id="titulares">
+      <div class="fase" data-a="0" data-b=".17">
+        <span class="label">Casa matriz del ecosistema</span>
+        <h1 class="titular">La Casa del Profit</h1>
+      </div>
+      <div class="fase" data-a=".21" data-b=".40">
+        <span class="label">El lema</span>
+        <p class="titular">Dimensión de expansión espiritual</p>
+      </div>
+      <div class="fase" data-a=".45" data-b=".63">
+        <span class="label">Qué es</span>
+        <p class="titular">Un espacio para el desarrollo del <span class="lav">ser</span></p>
+      </div>
+      <div class="fase" data-a=".68" data-b="1">
+        <span class="label">La dirección</span>
+        <p class="titular">La salida es hacia <span class="lav">adentro</span></p>
+      </div>
+    </div>
+
+    <div id="scroll-hint"><span>Bajá</span><i></i></div>
+  </div>
+</div>
+
+<!-- ═════════ FONDO FIJO: el emblema queda presente detrás de toda la página ═════════ -->
+<div id="fondo" aria-hidden="true">
+  <div class="fondo-luz"></div>
+  <svg class="fondo-tunel" id="fondoTunel" viewBox="-1000 -1000 2000 2000"><g id="tunelG"></g></svg>
+  <svg class="fondo-capa fondo-flor" id="fondoFlor" viewBox="-170 -170 340 340"></svg>
+  <svg class="fondo-capa fondo-casa" id="fondoCasa" viewBox="-170 -170 340 340"></svg>
+</div>
+
+<!-- ═════════ 1. DECLARACIÓN (las palabras se encienden con el scroll) ═════════ -->
+<section class="bloque" id="declaracion">
+  <span class="label rv">La declaración</span>
+  <p class="decl frase" id="frase" style="margin-top:26px">
+    No vinimos a enseñarte nada. Vinimos a <em>recordarte</em> lo que ya sabés.
+  </p>
+</section>
+
+<!-- ═════════ 1b. ¿QUÉ SOMOS? (letanía, línea por línea) ═════════ -->
+<section class="bloque" id="somos">
+  <div class="grid-asim">
+    <div class="somos-head">
+      <span class="label rv">Lo que es la casa</span>
+      <h2 class="somos-tit rv" style="transition-delay:.1s">¿Qué<br>somos?</h2>
+      <svg class="somos-hilo" id="somosHilo" viewBox="0 0 10 400" preserveAspectRatio="none" aria-hidden="true">
+        <path d="M5 0 L5 400" pathLength="1"/>
+      </svg>
+    </div>
+    <ul class="letania" id="letania">
+      <li>Un espacio para experimentar.</li>
+      <li>Un espacio sin juicio.</li>
+      <li>Sin la necesidad de demostrar nada.</li>
+      <li>Sin la obligación de convertirte en alguien diferente.</li>
+      <li>Un espacio donde quizás no tengas que hacer más.</li>
+      <li class="lav">Tal vez solo recibir.</li>
+      <li>Recibir una pregunta. Una herramienta. Una sesión. Una conversación. Una experiencia.</li>
+      <li>Y permitir que eso cree algo nuevo en vos.</li>
+      <li>Sin expectativas. Solo presencia.</li>
+      <li class="final">Un espacio en el que te permitas ser exactamente lo que sos.</li>
+    </ul>
+  </div>
+</section>
+
+<div class="sep"></div>
+
+<!-- ═════════ 2. EL EMBLEMA ═════════ -->
+<section class="bloque">
+  <div class="sec-head">
+    <span class="label rv">El emblema</span>
+    <h2 class="rv" style="transition-delay:.1s">Tres símbolos,<br>una sola casa</h2>
+  </div>
+  <div class="tres">
+    <article class="pieza rv" style="transition-delay:.05s">
+      <svg id="miniCasa" viewBox="-170 -170 340 340" aria-hidden="true"></svg>
+      <h3>La casa</h3>
+      <span class="sub">La casa interior.</span>
+      <p>No es un lugar afuera. Es el espacio dentro tuyo donde podés ser exactamente lo que sos.</p>
+    </article>
+    <article class="pieza rv" style="transition-delay:.2s">
+      <svg id="miniEspiral" viewBox="-170 -170 340 340" aria-hidden="true"></svg>
+      <h3>El espiral</h3>
+      <span class="sub">No se avanza en línea recta.</span>
+      <p>Y nunca se vuelve al mismo lugar: cada vuelta es más amplia que la anterior.</p>
+    </article>
+    <article class="pieza rv" style="transition-delay:.35s">
+      <svg id="miniFlor" viewBox="-170 -170 340 340" aria-hidden="true"></svg>
+      <h3>La flor de la vida</h3>
+      <span class="sub">La creación. El origen.</span>
+      <p>El patrón del que nace todo lo que existe. Cada círculo nace del anterior y da lugar al siguiente.</p>
+    </article>
+  </div>
+</section>
+
+<div class="sep"></div>
+
+<!-- ═════════ HERRAMIENTAS (agendar) ═════════ -->
+<section class="bloque" id="herramientas">
+  <div class="grid-asim">
+    <div class="sec-head" style="margin-bottom:0">
+      <span class="label rv">Nuestras herramientas</span>
+      <h2 class="rv" style="transition-delay:.1s">Elegí la que<br>resuena con vos</h2>
+    </div>
+    <p class="parrafo rv" style="transition-delay:.25s">
+      Tocá una herramienta para ver de qué se trata y quién la ofrece.
+      Desde ahí agendás directo por WhatsApp con el facilitador.
+    </p>
+  </div>
+  <div id="herrList" class="herr-list"><p class="parrafo herr-cargando">Cargando herramientas…</p></div>
+  <p class="herr-directo rv">¿No sabés cuál elegir?
+    <a href="#" id="waDirecto" target="_blank" rel="noopener">Escribinos directo →</a></p>
+</section>
+
+<div class="sep"></div>
+
+<!-- ═════════ 3. IMPACTO + PRÓXIMO OBJETIVO ═════════ -->
+<section class="bloque">
+  <div class="sec-head">
+    <span class="label rv">Impacto</span>
+    <h2 class="rv" style="transition-delay:.1s">Cada número<br>es una historia</h2>
+  </div>
+  <div class="kpis impacto">
+    <div class="kpi rv" style="transition-delay:.05s"><span class="kpi-n" data-kpi="totalSesiones">0</span><span class="kpi-l">Sesiones y experiencias de transformación</span></div>
+    <div class="kpi rv" style="transition-delay:.2s"><span class="kpi-n" data-kpi="totalSeres">0</span><span class="kpi-l">Seres que eligieron experimentar</span></div>
+    <div class="kpi rv" style="transition-delay:.35s"><span class="kpi-n" data-kpi="primeraVez">0</span><span class="kpi-l">Primeros encuentros con nuevas herramientas de consciencia</span></div>
+  </div>
+
+  <div class="grid-asim inv" style="margin-top:clamp(70px,12vh,130px)">
+    <div>
+      <span class="label rv">Próximo objetivo · <span id="objPaso">—</span></span>
+      <div class="cifra rv" style="margin-top:22px;transition-delay:.1s" data-par=".05"><span id="objNum">—</span></div>
+      <p class="cifra-sub rv" style="transition-delay:.25s">sesiones y experiencias de transformación</p>
+      <div class="barra rv" style="transition-delay:.35s" id="barra">
+        <div class="barra-fill" id="barraFill"><span class="barra-hoy"></span></div>
+      </div>
+      <div class="barra-txt rv" style="transition-delay:.45s">
+        <span>Hoy · <b id="hoySes">—</b></span><span>Faltan <b id="faltan">—</b></span>
+      </div>
+      <ol class="pasos rv" id="pasos" style="transition-delay:.55s"></ol>
+    </div>
+    <p class="parrafo rv" style="transition-delay:.3s" data-par="-.05">
+      Cada sesión es un paso.<br>
+      <strong>Cada ser que se transforma, transforma su entorno.</strong>
+    </p>
+  </div>
+</section>
+
+<!-- ═════════ 3b. LA VISIÓN ═════════ -->
+<section class="bloque vision">
+  <span class="label rv">La visión · el deseo que sostenemos</span>
+  <div class="vision-num rv" style="transition-delay:.1s" data-par=".04">1.000.000</div>
+  <p class="cifra-sub rv" style="transition-delay:.25s">de herramientas de consciencia vivenciales</p>
+  <p class="parrafo rv" style="transition-delay:.4s;margin-top:28px">
+    Para que más seres puedan recordar su capacidad de vivir en
+    <span class="lav">amor, unidad, sabiduría y poder</span>.
+  </p>
+</section>
+
+<div class="sep"></div>
+
+<!-- ═════════ 4. CIERRE ═════════ -->
+<section class="bloque cierre">
+  <span class="label rv">El umbral</span>
+  <h2 class="titular rv" style="transition-delay:.1s">Si llegaste hasta acá, ya estás <span class="lav">adentro</span></h2>
+  <div class="botones rv" style="transition-delay:.25s">
+    <a class="btn btn-oro" id="btnComunidad" href="#" target="_blank" rel="noopener">Entrar a la comunidad</a>
+    <a class="btn btn-linea" href="#herramientas" id="btnAgendar">Agendá tu sesión</a>
+  </div>
+</section>
+
+<footer>
+  <span class="f1">La Casa del Profit</span>
+  <span class="f2">Dimensión de Expansión Espiritual</span>
+  <a class="f3" id="igLcp" href="https://www.instagram.com/lacasadelprofit/" target="_blank" rel="noopener">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="2" width="20" height="20" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r="1" fill="currentColor" stroke="none"/></svg>
+    @lacasadelprofit
+  </a>
+</footer>
+
+<!-- BOTÓN FIJO: aparece al terminar el inicio, se oculta en herramientas y en el cierre -->
+<a href="#herramientas" class="flotante" id="flotante" aria-hidden="true" tabindex="-1">
+  <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4.5" width="18" height="16" rx="2.5"/><path d="M3 9.5h18M8 2.5v4M16 2.5v4"/></svg>
+  Agendá tu sesión
+</a>
+
+<!-- MODAL HERRAMIENTA -->
+<div class="modal" id="mHerr" role="dialog" aria-modal="true" aria-labelledby="hmNom">
+  <div class="modal-caja">
+    <button class="modal-x" data-cerrar aria-label="Cerrar">✕</button>
+    <div class="modal-top"><span class="modal-ico" id="hmIco"></span><h3 id="hmNom"></h3></div>
+    <p class="modal-desc" id="hmDesc"></p>
+    <div class="chips" id="hmChips"></div>
+    <span class="label">¿Quién la ofrece?</span>
+    <div class="facs" id="hmFacs"></div>
+  </div>
+</div>
+
+<!-- MODAL FACILITADOR -->
+<div class="modal" id="mFac" role="dialog" aria-modal="true" aria-labelledby="fmNom">
+  <div class="modal-caja">
+    <button class="modal-x" data-cerrar aria-label="Cerrar">✕</button>
+    <div class="modal-top">
+      <span class="av av-lg" id="fmAv"></span>
+      <div style="flex:1"><h3 id="fmNom"></h3><span class="label">Facilitador</span></div>
+      <a class="insta" id="fmInsta" target="_blank" rel="noopener" aria-label="Instagram" hidden>
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2" width="20" height="20" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r="1" fill="currentColor" stroke="none"/></svg>
+      </a>
+    </div>
+    <div class="chips" id="fmChips"></div>
+    <p class="modal-desc" id="fmBio"></p>
+    <div id="fmMetodRow" hidden><span class="label">Cómo trabaja</span><p class="modal-desc" id="fmMetod"></p></div>
+    <span class="label">Sesiones que ofrece · tocá para agendar</span>
+    <div class="ses-list" id="fmSesiones"></div>
+    <a class="btn btn-linea modal-cta" id="fmCta" target="_blank" rel="noopener">¿No es lo que buscabas? Escribinos →</a>
+  </div>
+</div>
+
+<script>
+(function(){
+'use strict';
+
+/* ─── Configuración ─── */
+var WA_COMUNIDAD = 'https://chat.whatsapp.com/LAvSA8ma3F9JsV7QFZU7tH'; // grupo de la comunidad La Casa del Profit
+document.getElementById('btnComunidad').href = WA_COMUNIDAD;
+
+var NS = 'http://www.w3.org/2000/svg';
+var R = 50;                       // radio de cada círculo de la flor
+var PHI = (1 + Math.sqrt(5)) / 2;
+var reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/* ════════ GEOMETRÍA (todo calculado, nada hardcodeado) ════════ */
+
+// Flor de la vida: grilla hexagonal con vectores (R,0) y (R/2, R·√3/2), puntos a ≤ 2R del centro
+function geoFlor(){
+  var pts = [], h = R * Math.sqrt(3) / 2;
+  for (var i = -3; i <= 3; i++) for (var j = -3; j <= 3; j++){
+    var x = i * R + j * R / 2, y = j * h, d = Math.hypot(x, y);
+    if (d <= 2 * R + 0.001) pts.push({x:x, y:y, r:R, d:d});
+  }
+  pts.sort(function(a, b){ return a.d - b.d; });     // del centro hacia afuera
+  pts.push({x:0, y:0, r:3 * R, d:3 * R});             // contenedores
+  pts.push({x:0, y:0, r:3.1 * R, d:3.1 * R});
+  return pts;                                         // 19 + 2
+}
+
+// Casa: pentágono simple (base, dos paredes, techo a dos aguas), centrado
+function geoCasa(s){
+  s = s || 1;
+  var w = 46 * s, base = 44 * s, alero = -14 * s, cumbre = -64 * s;
+  return 'M ' + (-w) + ' ' + base + ' L ' + w + ' ' + base +
+         ' L ' + w + ' ' + alero + ' L 0 ' + cumbre +
+         ' L ' + (-w) + ' ' + alero + ' Z';
+}
+
+// Espiral áurea r = a·e^(bθ), b = ln(φ)/(π/2), ~3 vueltas, polo en (0,0).
+// Generada desde afuera hacia adentro (θ descendente) para que el trazo se dibuje hacia el centro.
+function geoEspiral(rMax){
+  var b = Math.log(PHI) / (Math.PI / 2);
+  var vueltas = 3, tMax = vueltas * 2 * Math.PI, tMin = -1.2 * Math.PI;
+  var a = rMax / Math.exp(b * tMax);
+  var d = '', paso = 0.04;
+  for (var t = tMax; t >= tMin; t -= paso){
+    var r = a * Math.exp(b * t);
+    var x = r * Math.cos(t - Math.PI / 2), y = r * Math.sin(t - Math.PI / 2);
+    d += (d ? ' L ' : 'M ') + x.toFixed(2) + ' ' + y.toFixed(2);
+  }
+  return d + ' L 0 0';
+}
+
+function el(tag, attrs, parent){
+  var n = document.createElementNS(NS, tag);
+  for (var k in attrs) n.setAttribute(k, attrs[k]);
+  if (parent) parent.appendChild(n);
+  return n;
+}
+
+function pintarFlor(svg){
+  return geoFlor().map(function(c){
+    return el('circle', {cx:c.x.toFixed(3), cy:c.y.toFixed(3), r:c.r, pathLength:1}, svg);
+  });
+}
+function pintarCasa(svg){ return [el('path', {d:geoCasa(1), pathLength:1}, svg)]; }
+function pintarEspiral(svg){ return [el('path', {d:geoEspiral(140), pathLength:1}, svg)]; }
+
+/* ════════ CAPAS DEL HERO ════════ */
+var capaFlor = document.getElementById('capaFlor');
+var capaCasa = document.getElementById('capaCasa');
+var capaEsp  = document.getElementById('capaEspiral');
+var trazosFlor = pintarFlor(capaFlor);
+var trazosCasa = pintarCasa(capaCasa);
+var trazosEsp  = pintarEspiral(capaEsp);
+
+[].concat(trazosFlor, trazosCasa, trazosEsp).forEach(function(n){
+  n.style.strokeDasharray = '1 1';
+  n.style.strokeDashoffset = '1';
+});
+
+// Capas: profundidad base, multiplicador de Z y grosor base (en unidades del viewBox)
+/* Fondo fijo: mismo emblema, ya dibujado completo */
+var fondo = document.getElementById('fondo');
+pintarFlor(document.getElementById('fondoFlor'));
+pintarCasa(document.getElementById('fondoCasa'));
+
+/* Túnel: espiral áureo r = e^(bθ) desde casi el polo hasta más allá de la pantalla.
+   Se arma en tramos de un cuarto de vuelta con grosor y brillo proporcionales al radio,
+   así todo es auto-semejante y la animación (escala 1 → 1/φ) se repite sin que se note el corte. */
+(function tunel(){
+  var g = document.getElementById('tunelG');
+  var b = Math.log(PHI) / (Math.PI / 2), Q = Math.PI / 2;
+  var tMin = Math.log(0.5) / b, tMax = Math.log(2200) / b;
+  function pt(t, fase){ var r = Math.exp(b * t); return [r * Math.cos(t + fase), r * Math.sin(t + fase)]; }
+  [[0, 'brazo1', .55], [Math.PI, 'brazo2', .32], [Math.PI / 2, 'brazo2', .16], [3 * Math.PI / 2, 'brazo1', .16]].forEach(function(br){
+    for (var t0 = Math.floor(tMin / Q) * Q; t0 < tMax; t0 += Q){
+      var d = '', paso = Q / 24;
+      for (var t = t0; t <= t0 + Q + 1e-9; t += paso){
+        var p = pt(t, br[0]); d += (d ? ' L ' : 'M ') + p[0].toFixed(2) + ' ' + p[1].toFixed(2);
+      }
+      var rMed = Math.exp(b * (t0 + Q / 2));
+      el('path', {d:d, class:br[1], 'stroke-width':(rMed * 0.006).toFixed(3), opacity:br[2]}, g);
+    }
+  });
+  // estelas: puntos dorados sobre el brazo principal, uno por cuarto de vuelta (se mueven hacia adentro con el espiral)
+  for (var t = Math.ceil(tMin / Q) * Q; t < tMax; t += Q){
+    var p = pt(t + Q / 2, 0), r = Math.exp(b * (t + Q / 2));
+    el('circle', {cx:p[0].toFixed(2), cy:p[1].toFixed(2), r:(r * 0.012).toFixed(3), opacity:.75}, g);
+  }
+})();
+
+var CAPAS = [
+  {el:capaFlor, z0:-260, mult:1.4, sw:0.9},
+  {el:capaCasa, z0:-60,  mult:1.0, sw:2.4},
+  {el:capaEsp,  z0:40,   mult:0.6, sw:1.4}
+];
+
+/* ════════ MINI EMBLEMAS ════════ */
+function mini(id, fn, sw){
+  var svg = document.getElementById(id);
+  fn(svg).forEach(function(n){
+    n.style.strokeWidth = sw;
+    n.style.strokeDasharray = '1 1';
+    n.style.strokeDashoffset = reduce ? '0' : '1';
+    n.style.transition = 'stroke-dashoffset 2.6s cubic-bezier(.3,.7,.2,1)';
+  });
+  return svg;
+}
+mini('miniCasa', function(s){
+  var f = pintarFlor(s); f.forEach(function(n){ n.style.opacity = .14; }); // sombra tenue de contexto
+  return f.concat(pintarCasa(s));
+}, 2.4);
+mini('miniEspiral', function(s){
+  var f = pintarFlor(s); f.forEach(function(n){ n.style.opacity = .14; }); // misma sombra de flor que la casa
+  // El espiral áureo no es simétrico: se centra y se agranda para ocupar lo mismo que la casa y la flor
+  var g = el('g', {}, s), e = pintarEspiral(g);
+  var bb = g.getBBox(), k = 280 / Math.max(bb.width, bb.height);
+  g.setAttribute('transform', 'scale(' + k.toFixed(3) + ') translate(' + (-(bb.x + bb.width / 2)).toFixed(2) + ' ' + (-(bb.y + bb.height / 2)).toFixed(2) + ')');
+  e[0].dataset.k = k;
+  return f.concat(e);
+}, 2);
+// el espiral quedó agrandado: compensar el grosor para que el trazo final sea igual al de los otros
+(function(){ var p = document.querySelector('#miniEspiral g path'); p.style.strokeWidth = (2 / +p.dataset.k).toFixed(3); })();
+mini('miniFlor', pintarFlor, 1.4);
+
+/* ════════ UTILIDADES ════════ */
+function clamp(v, a, b){ return v < a ? a : v > b ? b : v; }
+function rango(p, a, b){ return clamp((p - a) / (b - a), 0, 1); }
+function easeInCubic(t){ return t * t * t; }
+function easeInOut(t){ return t < .5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2; }
+
+/* ════════ SCROLL-DRIVEN ════════ */
+var track = document.getElementById('track');
+var emblema = document.getElementById('emblema');
+var escena = document.getElementById('escena');
+var hint = document.getElementById('scroll-hint');
+var fases = [].slice.call(document.querySelectorAll('.fase'));
+var mobile = window.matchMedia('(max-width: 760px)');
+
+function dibujar(trazos, p, a, b, escalonado){
+  var n = trazos.length;
+  trazos.forEach(function(t, i){
+    var ta, tb;
+    if (escalonado && n > 1){
+      var span = (b - a), slot = span * 0.45;         // cada círculo usa ~45% de la ventana
+      ta = a + (span - slot) * (i / (n - 1));
+      tb = ta + slot;
+    } else { ta = a; tb = b; }
+    t.style.strokeDashoffset = (1 - easeInOut(rango(p, ta, tb))).toFixed(4);
+  });
+}
+
+function render(p){
+  var P   = mobile.matches ? 900 : 1200;
+  var ZMX = mobile.matches ? 500 : 900;
+
+  // Etapas 1–3: dibujo de trazos
+  dibujar(trazosFlor, p, .02, .30, true);
+  dibujar(trazosCasa, p, .24, .46, false);
+  dibujar(trazosEsp,  p, .42, .70, false);
+
+  // Etapa 4: viaje hacia adentro
+  var v = easeInCubic(rango(p, .56, 1));
+  var Z = v * ZMX;
+  emblema.style.transform = 'rotateX(' + (v * 6).toFixed(3) + 'deg) rotateY(' + (v * -8).toFixed(3) + 'deg)';
+
+  CAPAS.forEach(function(c){
+    var zRel = c.z0 + Z * c.mult;        // Z de la capa dentro del emblema (que ya avanza con la cámara)
+    c.el.style.transform = 'translateZ(' + zRel.toFixed(1) + 'px)';
+    // Escala que aplica la perspectiva: P/(P−z). Compensamos el grosor para que el trazo no engorde.
+    var escala = P / Math.max(P - zRel, 40);
+    c.el.style.strokeWidth = (c.sw / escala).toFixed(3);
+    // Cerca de la cámara se desvanece para no tapar
+    var cerca = rango(zRel, P * 0.45, P * 0.8);
+    c.el.style.opacity = (1 - cerca).toFixed(3);
+  });
+
+  // Último 10%: todo se desvanece y entrega a la siguiente sección
+  escena.style.opacity = (1 - rango(p, .9, 1)).toFixed(3);
+  document.getElementById('titulares').style.opacity = (1 - rango(p, .95, 1)).toFixed(3);
+
+  // Titulares
+  fases.forEach(function(f, i){
+    var a = +f.dataset.a, b = +f.dataset.b, rampa = .035, o, y;
+    var entra = i === 0 ? 1 : rango(p, a, a + rampa);
+    var sale  = i === fases.length - 1 ? 0 : rango(p, b - rampa, b);
+    o = Math.min(entra, 1 - sale);
+    y = (1 - entra) * 26 - sale * 26;
+    f.style.opacity = o.toFixed(3);
+    f.style.transform = 'translateY(' + y.toFixed(1) + 'px)';
+  });
+
+  hint.style.opacity = p > .03 ? 0 : 1;
+  fondo.classList.toggle('ver', p > .93);
+}
+
+function progreso(){
+  var r = track.getBoundingClientRect();
+  var total = r.height - window.innerHeight;
+  return total > 0 ? clamp(-r.top / total, 0, 1) : 0;
+}
+
+/* Parallax suave en secciones */
+var parEls = [].slice.call(document.querySelectorAll('[data-par]'));
+function parallax(){
+  var vh = window.innerHeight;
+  parEls.forEach(function(e){
+    var r = e.getBoundingClientRect();
+    if (r.bottom < -100 || r.top > vh + 100) return;
+    var centro = r.top + r.height / 2 - vh / 2;
+    e.style.transform = 'translateY(' + (centro * -parseFloat(e.dataset.par)).toFixed(1) + 'px)';
+  });
+}
+
+/* Declaración: partir en palabras (conserva el <em>) */
+var frase = document.getElementById('frase');
+(function partir(nodo){
+  [].slice.call(nodo.childNodes).forEach(function(n){
+    if (n.nodeType === 3){
+      var frag = document.createDocumentFragment();
+      n.textContent.split(/(\s+)/).forEach(function(t){
+        if (!t) return;
+        if (/^\s+$/.test(t)){ frag.appendChild(document.createTextNode(' ')); return; }
+        var s = document.createElement('span'); s.className = 'w'; s.textContent = t; frag.appendChild(s);
+      });
+      n.parentNode.replaceChild(frag, n);
+    } else if (n.nodeType === 1) partir(n);
+  });
+})(frase);
+var palabras = [].slice.call(frase.querySelectorAll('.w'));
+var lineas = [].slice.call(document.querySelectorAll('.letania li'));
+var hilo = document.querySelector('#somosHilo path');
+var somos = document.getElementById('somos');
+
+function encender(){
+  var vh = window.innerHeight;
+  // Palabras: se encienden mientras la frase cruza del 85% al 35% de la pantalla
+  var r = frase.getBoundingClientRect();
+  var t = rango(vh * 0.85 - r.top, 0, vh * 0.5 + r.height * 0.5);
+  var n = Math.round(t * palabras.length);
+  palabras.forEach(function(w, i){ w.classList.toggle('on', i < n); });
+  // Letanía: cada línea aparece cuando su borde superior pasa el 82% de la pantalla
+  lineas.forEach(function(li){ if (li.getBoundingClientRect().top < vh * 0.82) li.classList.add('on'); });
+  // Hilo dorado que baja acompañando la lectura
+  var s = somos.getBoundingClientRect();
+  var hp = rango(vh * 0.8 - s.top, 0, s.height * 0.85);
+  hilo.style.strokeDashoffset = (1 - hp).toFixed(4);
+}
+
+var pendiente = false;
+function tick(){
+  pendiente = false;
+  render(progreso());
+  parallax();
+  encender();
+}
+function pedir(){ if (!pendiente){ pendiente = true; requestAnimationFrame(tick); } }
+
+if (reduce){
+  // Sin viaje en Z, sin reveals: emblema completo y quieto
+  [].concat(trazosFlor, trazosCasa, trazosEsp).forEach(function(n){ n.style.strokeDashoffset = '0'; });
+  CAPAS.forEach(function(c){ c.el.style.strokeWidth = c.sw; c.el.style.transform = 'translateZ(' + c.z0 + 'px)'; });
+  fases.forEach(function(f, i){ f.style.opacity = i === 0 ? 1 : 0; });
+  hint.style.display = 'none';
+  fondo.classList.add('ver');
+  document.querySelectorAll('.rv').forEach(function(e){ e.classList.add('on'); });
+  var bf0 = document.getElementById('barraFill'); bf0.dataset.listo = 1; if (window.__barraPct) bf0.style.width = window.__barraPct + '%';
+} else {
+  window.addEventListener('scroll', pedir, {passive:true});
+  window.addEventListener('resize', pedir, {passive:true});
+  tick();
+
+  /* Reveals con IntersectionObserver */
+  var io = new IntersectionObserver(function(entries){
+    entries.forEach(function(en){
+      if (!en.isIntersecting) return;
+      var t = en.target;
+      t.classList.add('on');
+      if (t.id === 'barra') setTimeout(function(){ var bf = document.getElementById('barraFill'); bf.dataset.listo = 1; if (window.__barraPct) bf.style.width = window.__barraPct + '%'; }, 350);
+      if (t.classList.contains('pieza')) t.querySelectorAll('svg *').forEach(function(n){ n.style.strokeDashoffset = '0'; });
+      io.unobserve(t);
+    });
+  }, {threshold:.18, rootMargin:'0px 0px -8% 0px'});
+  document.querySelectorAll('.rv').forEach(function(e){ io.observe(e); });
+}
+if (reduce) document.querySelectorAll('.pieza svg *').forEach(function(n){ n.style.strokeDashoffset = '0'; });
+
+/* Próximo objetivo con datos reales (mismos hitos que vision.html; si la API no responde, queda "—") */
+var OBJ_LIST = [100,300,500,1000,3000,5000,10000,30000,50000,100000,300000,500000,1000000];
+function fmt(n){ return n.toLocaleString('es-AR'); }
+function fecha(s){ if (!s) return ''; var p = s.split('-'); return p[2] + '/' + p[1] + '/' + p[0]; }
+fetch('https://lacasadelprofit-hvis.vercel.app/api/vision-stats')
+  .then(function(r){ return r.json(); })
+  .then(function(j){
+    if (!(j && j.ok && j.data)) return;
+    var tot = j.data.totalSesiones || 0, fechas = j.data.milestoneDates || {};
+    // Impacto: los números cuentan de 0 al valor real cuando la frase entra en pantalla
+    var cuentas = [].slice.call(document.querySelectorAll('[data-kpi]'));
+    function contar(){
+      cuentas.forEach(function(e){
+        var fin = j.data[e.dataset.kpi]; if (typeof fin !== 'number') return;
+        if (reduce){ e.textContent = fmt(fin); return; }
+        var t0 = performance.now(), dur = 1800;
+        (function paso(t){
+          var k = Math.min((t - t0) / dur, 1), ease = 1 - Math.pow(1 - k, 3);
+          e.textContent = fmt(Math.round(fin * ease));
+          if (k < 1) requestAnimationFrame(paso);
+        })(t0);
+      });
+    }
+    var imp = document.querySelector('.impacto');
+    var ioImp = new IntersectionObserver(function(es){
+      if (es[0].isIntersecting){ ioImp.disconnect(); setTimeout(contar, 300); }
+    }, {threshold:.4});
+    ioImp.observe(imp);
+    var idx = OBJ_LIST.findIndex(function(m){ return m > tot; });
+    if (idx < 0) idx = OBJ_LIST.length - 1;
+    var obj = OBJ_LIST[idx], prev = idx > 0 ? OBJ_LIST[idx - 1] : 0;
+    document.getElementById('objNum').textContent = fmt(obj);
+    document.getElementById('objPaso').textContent = 'Paso ' + (idx + 1);
+    document.getElementById('hoySes').textContent = fmt(tot);
+    document.getElementById('faltan').textContent = fmt(Math.max(obj - tot, 0));
+    // la barra muestra el tramo desde el paso anterior hasta este
+    window.__barraPct = Math.max(2, Math.min(100, (tot - prev) / (obj - prev) * 100));
+    var bf = document.getElementById('barraFill');
+    if (bf.dataset.listo) bf.style.width = window.__barraPct + '%';
+    // pasos logrados + el actual
+    document.getElementById('pasos').innerHTML = OBJ_LIST.slice(0, idx + 1).map(function(m, i){
+      var ok = i < idx;
+      return '<li class="' + (ok ? 'ok' : 'act') + '"><b>' + fmt(m) + '</b>' +
+        (ok && fechas[m] ? ' · ' + fecha(fechas[m]) : (ok ? '' : ' · en camino')) + '</li>';
+    }).join('');
+  }).catch(function(){});
+})();
+</script>
+
+<!-- ══ HERRAMIENTAS + FACILITADORES + TRACKING (misma base y eventos que vision.html) ══ -->
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0"></script>
+<script>
+(function(){
+'use strict';
+var SUPA_URL = 'https://vffmnyjjawvvctcqzkvj.supabase.co';
+var SUPA_KEY = 'sb_publishable_A1rJIiXHSg6TQYT2gKQHUw_UTwmS76t';
+var WA_NUM = '5491151758653';
+var sb = window.supabase ? window.supabase.createClient(SUPA_URL, SUPA_KEY) : null;
+var esLocal = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
+
+// Mismo registro que vision.html (pagina 'vision_lcp') para que el admin siga mostrando las stats
+function track(tipo, extra){
+  if (!sb || esLocal) return;   // las pruebas locales no ensucian las estadísticas
+  var d = new Date(), iso = d.toISOString();
+  var data = Object.assign({tipo:tipo, pagina:'vision_lcp', fecha:iso.split('T')[0], mes:iso.slice(0,7), ts:iso}, extra || {});
+  try { sb.from('regalo_eventos').insert({data:data}).then(function(){}); } catch(e){}
+}
+window.addEventListener('load', function(){ track('page_view'); });
+
+function esc(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+function iniciales(n){ return (n || '?').split(' ').map(function(p){ return p[0]; }).join('').substring(0,2).toUpperCase(); }
+function waLink(sesion, fac){
+  return 'https://wa.me/' + WA_NUM + '?text=' + encodeURIComponent('Hola Juan Cruz! Quiero agendar ' + sesion + ' con ' + fac + '. ✨');
+}
+function instaUrl(raw){
+  if (!raw) return null; var v = raw.trim();
+  return /^https?:\/\//i.test(v) ? v : 'https://instagram.com/' + v.replace(/^@/, '');
+}
+function fmtPrecios(precios, nom){
+  var raw = precios && precios[nom];
+  var p = (raw && typeof raw === 'object') ? raw : (raw ? {ARS:raw} : {});
+  var out = [];
+  if (p.BRL) out.push('R$ ' + p.BRL.toLocaleString('es-AR'));
+  if (p.USD) out.push('USD ' + p.USD.toLocaleString('es-AR'));
+  if (p.ARS) out.push('$ ' + p.ARS.toLocaleString('es-AR'));
+  return out.join(' · ');
+}
+function fmtDuracion(min){
+  min = parseInt(min, 10); if (!min) return '';
+  if (min < 60) return min + ' min';
+  var h = Math.floor(min / 60), r = min % 60;
+  return r ? h + ' h ' + r + ' min' : (h === 1 ? '1 hora' : h + ' horas');
+}
+
+var CATALOGO = {}, FACS = {}, POR_SESION = {};
+
+/* Íconos de línea (estilo trazo dorado, sin emojis). Se eligen por palabras del nombre de la sesión. */
+var ICONOS = {
+  espiral:'<path d="M12 12a1.5 1.5 0 1 1 1.5 1.5A3 3 0 0 1 10.5 10.5 4.5 4.5 0 0 1 15 6a6 6 0 0 1 6 6 7.5 7.5 0 0 1-7.5 7.5A9 9 0 0 1 3 10.5"/>',
+  corazon:'<path d="M19 14c1.5-1.5 3-3.2 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.8 0-3 .5-4.5 2-1.5-1.5-2.7-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4 3 5.5l7 7Z"/>',
+  constelacion:'<circle cx="5" cy="6" r="1.6"/><circle cx="13" cy="4" r="1.6"/><circle cx="19" cy="10" r="1.6"/><circle cx="9" cy="16" r="1.6"/><circle cx="17" cy="19" r="1.6"/><path d="M6.5 5.6 11.4 4.4M14.3 5.1l3.4 3.8M18 11.5l-1 6M15.4 18.6l-4.8-1.9M8.3 14.5 5.6 7.5"/>',
+  brillo:'<path d="M12 3l1.8 5.4L19 10l-5.2 1.6L12 17l-1.8-5.4L5 10l5.2-1.6Z"/><path d="M19 16v4M17 18h4"/>',
+  flor:'<circle cx="12" cy="12" r="2.2"/><path d="M12 9.8C10.3 7.3 10.3 4.4 12 3c1.7 1.4 1.7 4.3 0 6.8ZM12 14.2c1.7 2.5 1.7 5.4 0 6.8-1.7-1.4-1.7-4.3 0-6.8ZM9.8 12C7.3 13.7 4.4 13.7 3 12c1.4-1.7 4.3-1.7 6.8 0ZM14.2 12c2.5-1.7 5.4-1.7 6.8 0-1.4 1.7-4.3 1.7-6.8 0Z"/>',
+  taza:'<path d="M17 8h1a4 4 0 1 1 0 8h-1"/><path d="M3 8h14v9a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4Z"/><path d="M7 2v2M11 2v2M15 2v2"/>',
+  libro:'<path d="M12 7v14"/><path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3Z"/>',
+  mano:'<path d="M18 11V6a2 2 0 0 0-4 0M14 10V4a2 2 0 0 0-4 0v2M10 10.5V6a2 2 0 0 0-4 0v8"/><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.9-6-2.3l-3.6-3.6a2 2 0 0 1 2.8-2.8L7 15"/>',
+  sonido:'<path d="M2 13a2 2 0 0 0 2-2V7a2 2 0 0 1 4 0v13a2 2 0 0 0 4 0V4a2 2 0 0 1 4 0v13a2 2 0 0 0 4 0v-4a2 2 0 0 1 2-2"/>',
+  herradura:'<path d="M6 20v-9a6 6 0 0 1 12 0v9"/><path d="M4 20h4M16 20h4M8.5 9.5h.01M15.5 9.5h.01M7 14h.01M17 14h.01"/>',
+  gota:'<path d="M12 22a7 7 0 0 0 7-7c0-2-1-3.9-3-5.5S12.5 5.5 12 3c-.5 2.5-2 4.9-4 6.5S5 13 5 15a7 7 0 0 0 7 7Z"/>',
+  numero:'<path d="M4 9h16M4 15h16M10 3 8 21M16 3l-2 18"/>',
+  cuerpo:'<circle cx="12" cy="4.5" r="1.8"/><path d="M5 9l7 2 7-2M12 11v4M9 21l3-6 3 6"/>',
+  ojo:'<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/>',
+  estrellas:'<path d="M8 3l1.2 3.3L12.5 7.5 9.2 8.7 8 12 6.8 8.7 3.5 7.5l3.3-1.2Z"/><path d="M17 10l.9 2.4 2.4.9-2.4.9L17 16.6l-.9-2.4-2.4-.9 2.4-.9Z"/><path d="M9 15.5l.7 1.8 1.8.7-1.8.7L9 20.5l-.7-1.8-1.8-.7 1.8-.7Z"/>',
+  huella:'<circle cx="11" cy="4" r="2"/><circle cx="18" cy="8" r="2"/><circle cx="20" cy="16" r="2"/><path d="M9 10a5 5 0 0 1 5 5v3.5a3.5 3.5 0 0 1-6.8 1C6.5 17.5 4.5 16.8 4.5 16.8A3.5 3.5 0 0 1 5.5 10Z"/>',
+  loto:'<path d="M12 20c-2-3-2-8 0-12 2 4 2 9 0 12Z"/><path d="M12 20c-4 0-8-2-9-6 3 0 6 1.5 9 6ZM12 20c4 0 8-2 9-6-3 0-6 1.5-9 6Z"/>'
+};
+var ICONO_POR_PALABRA = [
+  ['barras','espiral'], ['emocional','corazon'], ['constelacion','constelacion'], ['face','brillo'],
+  ['flores','flor'], ['cafe','taza'], ['akash','libro'], ['reiki','mano'], ['sonor','sonido'], ['sonido','sonido'],
+  ['caballo','herradura'], ['limpieza','gota'], ['numerolog','numero'], ['cuerpo','cuerpo'], ['entidad','ojo'],
+  ['pleyad','estrellas'], ['manada','huella'], ['yoga','loto']
+];
+function icono(nombre){
+  var n = (nombre || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  var k = 'brillo';
+  for (var i = 0; i < ICONO_POR_PALABRA.length; i++) if (n.indexOf(ICONO_POR_PALABRA[i][0]) >= 0){ k = ICONO_POR_PALABRA[i][1]; break; }
+  return '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">' + ICONOS[k] + '</svg>';
+}
+
+// Contacto directo
+var waDir = document.getElementById('waDirecto');
+waDir.href = 'https://wa.me/' + WA_NUM + '?text=' + encodeURIComponent('Hola! Quiero agendar una sesión en La Casa del Profit. ✨');
+waDir.addEventListener('click', function(){ track('click_cta_principal'); });
+// Botón fijo: visible después del inicio, salvo cuando ya estás viendo las herramientas o el cierre
+var flot = document.getElementById('flotante');
+var track0 = document.getElementById('track');
+var zonasOcultas = [document.getElementById('herramientas'), document.querySelector('.cierre')];
+var flotPend = false;
+function actualizarFlotante(){
+  flotPend = false;
+  var vh = window.innerHeight, finInicio = track0.getBoundingClientRect().bottom < vh * 0.6;
+  var tapado = zonasOcultas.some(function(z){ var r = z.getBoundingClientRect(); return r.top < vh * 0.75 && r.bottom > vh * 0.25; });
+  var ver = finInicio && !tapado;
+  flot.classList.toggle('ver', ver);
+  flot.setAttribute('aria-hidden', ver ? 'false' : 'true');
+  flot.tabIndex = ver ? 0 : -1;
+}
+window.addEventListener('scroll', function(){ if (!flotPend){ flotPend = true; requestAnimationFrame(actualizarFlotante); } }, {passive:true});
+actualizarFlotante();
+flot.addEventListener('click', function(e){
+  e.preventDefault(); track('click_cta_principal', {origen:'boton_fijo'});
+  document.getElementById('herramientas').scrollIntoView({behavior:'smooth', block:'start'});
+});
+document.getElementById('btnComunidad').addEventListener('click', function(){ track('click_comunidad'); });
+document.getElementById('igLcp').addEventListener('click', function(){ track('click_instagram_lcp'); });
+document.getElementById('btnAgendar').addEventListener('click', function(e){
+  e.preventDefault(); track('click_cta_principal');
+  document.getElementById('herramientas').scrollIntoView({behavior:'smooth', block:'start'});
+});
+
+async function cargar(){
+  var list = document.getElementById('herrList');
+  if (!sb){ list.innerHTML = ''; return; }
+  try {
+    var res = await Promise.all([sb.from('herramientas').select('id,data'), sb.from('facilitadores').select('id,data')]);
+    if (res[1].error) throw res[1].error;
+    (res[0].data || []).forEach(function(r){ var h = r.data || {}; if (h.nom) CATALOGO[h.nom] = h; });
+    var facs = (res[1].data || []).map(function(r){ return Object.assign({id:r.id}, r.data); })
+      .filter(function(f){ return f.activo !== false && f.nombre; });
+    facs.forEach(function(f){
+      FACS[f.id] = f;
+      (f.herramientas || []).forEach(function(n){ (POR_SESION[n] = POR_SESION[n] || []).push(f); });
+    });
+    var sesiones = Object.keys(POR_SESION)
+      .filter(function(n){ return CATALOGO[n] && CATALOGO[n].disponiblePortal === true; })
+      .map(function(n){ return Object.assign({}, CATALOGO[n], {nom:n}); })
+      .sort(function(a, b){ return a.nom.localeCompare(b.nom); });
+    if (!sesiones.length){ list.innerHTML = ''; return; }
+
+    // Todas juntas en un solo bloque, orden alfabético (pedido del usuario)
+    var SIN = '', porCat = {'': sesiones}, cats = [''];
+
+    list.innerHTML = cats.map(function(c){
+      return '<div class="herr-cat">' +
+        (c !== SIN ? '<span class="label herr-cat-t">' + esc(c) + '</span>' : '') +
+        '<div class="herr-grid">' + porCat[c].map(function(s){
+          return '<button class="herr rv" data-herr="' + esc(s.nom) + '" title="' + esc(s.descCorta || s.desc || '') + '">' +
+            '<span class="herr-ico">' + icono(s.nom) + '</span>' +
+            '<span class="herr-nom">' + esc(s.nom) + '</span></button>';
+        }).join('') + '</div></div>';
+    }).join('');
+    // que las tarjetas nuevas también aparezcan al entrar en pantalla
+    var io = new IntersectionObserver(function(es){ es.forEach(function(e){ if (e.isIntersecting){ e.target.classList.add('on'); io.unobserve(e.target); } }); }, {threshold:.1});
+    list.querySelectorAll('.rv').forEach(function(e, i){ e.style.transitionDelay = Math.min(i * .04, .6) + 's'; io.observe(e); });
+  } catch(e){ console.error(e); list.innerHTML = ''; }
+}
+cargar();
+
+/* ── modales ── */
+function abrir(id){ document.getElementById(id).classList.add('open'); document.body.style.overflow = 'hidden'; }
+function cerrar(){ document.querySelectorAll('.modal.open').forEach(function(m){ m.classList.remove('open'); }); document.body.style.overflow = ''; }
+document.querySelectorAll('.modal').forEach(function(m){
+  m.addEventListener('click', function(e){ if (e.target === m || e.target.closest('[data-cerrar]')) cerrar(); });
+});
+document.addEventListener('keydown', function(e){ if (e.key === 'Escape') cerrar(); });
+
+function abrirHerr(nom){
+  var c = CATALOGO[nom] || {}, facs = POR_SESION[nom] || [];
+  track('click_ver_mas_herramienta', {herramienta:nom});
+  document.getElementById('hmIco').innerHTML = icono(nom);
+  document.getElementById('hmNom').textContent = nom;
+  var de = document.getElementById('hmDesc'); de.textContent = c.desc || ''; de.hidden = !c.desc;
+  var pres, onl;
+  if (c.modalidad === 'presencial'){ pres = true; onl = false; }
+  else if (c.modalidad === 'online'){ pres = false; onl = true; }
+  else if (c.modalidad === 'ambas'){ pres = onl = true; }
+  else { pres = facs.some(function(f){ return f.pres; }); onl = facs.some(function(f){ return f.onl; }); }
+  var dur = fmtDuracion(c.duracion);
+  document.getElementById('hmChips').innerHTML = [dur, pres ? 'Presencial' : '', onl ? 'Online' : '']
+    .filter(Boolean).map(function(t){ return '<span class="chip">' + esc(t) + '</span>'; }).join('');
+  document.getElementById('hmFacs').innerHTML = facs.map(function(f){
+    return '<button class="fac" data-fac="' + esc(f.id) + '" data-ses="' + esc(nom) + '">' +
+      '<span class="av"' + (f.foto ? ' style="background-image:url(\'' + esc(f.foto) + '\')"' : '') + '>' + (f.foto ? '' : esc(iniciales(f.nombre))) + '</span>' +
+      esc(f.nombre) + '</button>';
+  }).join('') || '<p class="parrafo">Todavía no hay facilitador asignado.</p>';
+  abrir('mHerr');
+}
+
+function abrirFac(id, sesion){
+  var f = FACS[id]; if (!f) return;
+  track('click_facilitador', {facilitador:f.nombre, sesion:sesion});
+  document.getElementById('fmNom').textContent = f.nombre;
+  var av = document.getElementById('fmAv');
+  if (f.foto){ av.style.backgroundImage = "url('" + f.foto + "')"; av.textContent = ''; }
+  else { av.style.backgroundImage = ''; av.textContent = iniciales(f.nombre); }
+  var ig = instaUrl(f.instagram), igEl = document.getElementById('fmInsta');
+  igEl.hidden = !ig; if (ig) igEl.href = ig;
+  igEl.onclick = function(){ track('click_instagram_facilitador', {facilitador:f.nombre}); };
+  var bio = document.getElementById('fmBio'); bio.textContent = f.bio || ''; bio.hidden = !f.bio;
+  document.getElementById('fmMetod').textContent = f.metodologia || '';
+  document.getElementById('fmMetodRow').hidden = !f.metodologia;
+  var loc = [f.ciudad, f.zona].filter(Boolean).join(', ');
+  document.getElementById('fmChips').innerHTML = [f.pres ? 'Presencial' : '', f.onl ? 'Online' : '', loc]
+    .filter(Boolean).map(function(t){ return '<span class="chip">' + esc(t) + '</span>'; }).join('');
+  var noms = (f.herramientas || []).slice().sort(function(a, b){ return a === sesion ? -1 : b === sesion ? 1 : a.localeCompare(b); });
+  document.getElementById('fmSesiones').innerHTML = noms.map(function(n){
+    var c = CATALOGO[n] || {};
+    var pr = fmtPrecios(f.precios, n) || (f.precio ? '$ ' + f.precio.toLocaleString('es-AR') : '');
+    return '<a class="ses' + (n === sesion ? ' act' : '') + '" href="' + esc(waLink(n, f.nombre)) + '" target="_blank" rel="noopener" data-wa-ses="' + esc(n) + '">' +
+      '<span class="ses-ico">' + icono(n) + '</span><span class="ses-nom">' + esc(n) + '</span>' + (pr ? '<span class="ses-pr">' + esc(pr) + '</span>' : '') + '</a>';
+  }).join('') || '<p class="parrafo">Todavía no cargó sus sesiones.</p>';
+  document.getElementById('fmSesiones').onclick = function(e){
+    var a = e.target.closest('[data-wa-ses]');
+    if (a) track('click_agendar_wa', {facilitador:f.nombre, sesion:a.dataset.waSes});
+  };
+  var cta = document.getElementById('fmCta');
+  cta.href = waLink('una sesión', f.nombre);
+  cta.onclick = function(){ track('click_agendar_generico', {facilitador:f.nombre}); };
+  abrir('mFac');
+}
+
+document.addEventListener('click', function(e){
+  var h = e.target.closest('[data-herr]');
+  if (h){ abrirHerr(h.dataset.herr); return; }
+  var f = e.target.closest('[data-fac]');
+  if (f){ cerrar(); abrirFac(f.dataset.fac, f.dataset.ses); }
+});
+})();
+</script>
+</body>
+</html>
