@@ -73,6 +73,7 @@ function parsearIcs(txt) {
       const cn = String(params.CN || '').replace(/^"|"$/g, '').trim(), mail = (val.match(/mailto:(.+)$/i) || [])[1] || '';
       (ev.gente = ev.gente || []).push({ cn, mail: mail.toLowerCase(), org: nombre === 'ORGANIZER' });
     }
+    else if (nombre === 'DESCRIPTION') ev.desc = val.replace(/\\,/g, ',').replace(/\\;/g, ';').replace(/\\n/gi, ' ').slice(0, 500);
     else if (nombre === 'SUMMARY') ev.titulo = val.replace(/\\,/g, ',').replace(/\\;/g, ';').replace(/\\n/gi, ' ').replace(/\\\\/g, '\\');
     else if (nombre === 'DTSTART') ev.inicio = { val, params };
     else if (nombre === 'DTEND') ev.fin = { val, params };
@@ -252,7 +253,20 @@ async function sincronizar(inscId, url) {
   const calMarcas = insc.calMarcas || {};
   let nuevos = 0; const detectados = [], sinCoincidir = new Map(), sinArea = new Map();
   const marcadoAhora = new Set(); // 'día|área' que el calendario o las sesiones marcaron en esta lectura
-  const personas = {}, personasHist = {}, vistoPer = new Set();
+  const personas = {}, personasHist = {}, vistoPer = new Set(), sinAreaDia = {}, sinAreaMes = {}, rutinaMes = {}; // por mes: {min, n} de todo el historial
+  // etiquetas por área: #clave, #nombre del área y su ícono (🌀🧠💪🤝 y los de las áreas del programa)
+  const ICOS = { espiritual: ['🌀'], mental: ['🧠'], fisica: ['💪'], social: ['🤝'] };
+  try { const pr = insc.programaId ? await fila('programas', insc.programaId) : null; ((pr && pr.data && pr.data.areasExtra) || []).forEach(a => { if (a && a.key && a.ico) ICOS[a.key] = [a.ico]; }); } catch (e) { }
+  // el nombre de la actividad sin las etiquetas (#fisica, 💪…)
+  const sinEtiquetas = txt => { let x = String(txt || '').replace(/(^|\s)#[\p{L}\d_]+/gu, ' '); Object.values(ICOS).flat().forEach(i => { x = x.split(i).join(' '); }); return x.replace(/\s+/g, ' ').trim() || String(txt || '').trim(); };
+  const etiquetasDe = txt => {
+    const tn = norm(txt), out = { areas: [], rutina: /#rutina\b/.test(tn) };
+    AREAS_P.forEach(a => {
+      const nom = norm((areasP.nombres && areasP.nombres[a]) || a).replace(/\s+/g, '');
+      if (new RegExp('#(' + a + '|' + nom + ')\\b').test(tn) || (ICOS[a] || []).some(i => txt.includes(i))) out.areas.push(a);
+    });
+    return out;
+  };
   // 📊 conteo del último año: eventos totales, cruzados con un área, sueño, sin área, y cuántas veces cruzó cada palabra
   const conteo = { total: 0, cruzados: 0, sueno: 0, sinArea: 0, sesiones: 0, multiArea: 0 }, palabras = {};
   AREAS_P.forEach(a => { palabras[a] = {}; (claves[a] || []).forEach(k => { palabras[a][k] = 0; }); });
@@ -309,11 +323,16 @@ async function sincronizar(inscId, url) {
       }
       continue; // el sueño no cuenta como hábito
     }
-    const areas = AREAS_P.filter(a => claves[a].some(k => t.includes(k)) && !excluido(a, t));
-    const esRutina = !areas.length && clavesRutina.some(k => t.includes(k));
-    for (const oc of ocurrencias(ev, areas.length ? desdeHist : desde, hoy, tz, ev.rrule ? modificadas[ev.uid] : null)) {
+    // 🏷 etiqueta en Google: "#fisica" / "💪" en el título o la descripción → esa área (o #rutina / #sueño), sin depender de palabras
+    const etq = etiquetasDe(ev.titulo + ' ' + (ev.desc || ''));
+    const areas = etq.areas.length ? etq.areas : (etq.rutina ? [] : AREAS_P.filter(a => claves[a].some(k => t.includes(k)) && !excluido(a, t)));
+    const esRutina = etq.rutina || (!areas.length && clavesRutina.some(k => t.includes(k)));
+    for (const oc of ocurrencias(ev, desdeHist, hoy, tz, ev.rrule ? modificadas[ev.uid] : null)) {
       if (oc.ms > ahora) continue; // solo lo que ya pasó
+      const mesOc = oc.dia.slice(0, 7);
       if (esRutina) {
+        const rm = rutinaMes[mesOc] = rutinaMes[mesOc] || { min: 0, n: 0 }; rm.min += min || 0; rm.n++;
+        if (oc.dia < desde) continue;
         if (oc.dia >= desde) {
           conteo.total++; conteo.rutina = (conteo.rutina || 0) + 1;
           const r = rutina[oc.dia] = rutina[oc.dia] || { min: 0, n: 0, t: [] };
@@ -326,6 +345,7 @@ async function sincronizar(inscId, url) {
         if (areas.length) { conteo.cruzados++; if (areas.length > 1) conteo.multiArea++; areas.forEach(a => (claves[a] || []).forEach(k => { if (t.includes(k)) palabras[a][k] = (palabras[a][k] || 0) + 1; })); }
         else conteo.sinArea++;
       }
+      if (!areas.length) { const sm = sinAreaMes[mesOc] = sinAreaMes[mesOc] || { min: 0, n: 0 }; sm.min += min || 0; sm.n++; if (oc.dia < desde) continue; }
       if (oc.dia < desde) { // años anteriores: solo al resumen
         areas.forEach(a => { if (!ignorar[oc.dia + '|' + a] && !ignorarEv[(ev.uid || ev.titulo) + '@' + oc.dia]) sumarHist(oc.dia, a, ev.titulo, min); });
         continue;
@@ -333,6 +353,7 @@ async function sincronizar(inscId, url) {
       if (!areas.length) {
         if (oc.dia >= sumar(hoy, -7)) sinCoincidir.set(ev.titulo, oc.dia);
         // todos los eventos del último año que no son de ningún área, agrupados por título
+        if (oc.dia >= sumar(hoy, -90)) { const l = sinAreaDia[oc.dia] = sinAreaDia[oc.dia] || []; if (l.length < 12) l.push({ t: ev.titulo.trim().slice(0, 80), h: oc.hora || null, min: min || null }); }
         const k = norm(ev.titulo).trim().slice(0, 60), x = sinArea.get(k) || { titulo: ev.titulo.trim().slice(0, 80), veces: 0, ultimo: '', min: 0 };
         x.veces++; x.min += min || 0; if (oc.dia > x.ultimo) x.ultimo = oc.dia; sinArea.set(k, x);
         continue;
@@ -346,7 +367,7 @@ async function sincronizar(inscId, url) {
         const idEv = (ev.uid || ev.titulo) + '@' + oc.dia;
         if (!ignorarEv[idEv]) {
           calDet[oc.dia] = calDet[oc.dia] || {};
-          (calDet[oc.dia][a] = calDet[oc.dia][a] || []).push({ t: ev.titulo.trim().slice(0, 80), min, h: oc.hora || null, src: 'cal', id: idEv });
+          (calDet[oc.dia][a] = calDet[oc.dia][a] || []).push({ t: sinEtiquetas(ev.titulo).slice(0, 80), min, h: oc.hora || null, src: 'cal', id: idEv });
         }
         detectados.push({ dia: oc.dia, area: a, titulo: ev.titulo.slice(0, 80), min, hora: oc.hora || null });
       }
@@ -437,10 +458,10 @@ async function sincronizar(inscId, url) {
     if (x.src === 'cal' || d > hoy || d < desdeHist) return;
     personasDeTitulo(x.t).forEach(n => sumarPersona(d, n, +x.min || 0, norm(n) + '@' + d + '@' + x.id));
   })));
-  const nueva = { ...fresca, rutina, personas, personasHist, habTrack: ht, habDet: det, calMarcas: marcasFinal, calHist, sueno, suenoHist, calSync, calConectado: !!url };
+  const nueva = { ...fresca, sinAreaDia, sinAreaMes, rutinaMes, rutina, personas, personasHist, habTrack: ht, habDet: det, calMarcas: marcasFinal, calHist, sueno, suenoHist, calSync, calConectado: !!url };
   await sb(`inscripciones?id=eq.${encodeURIComponent(inscId)}`, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ data: nueva }) });
   return {
-    habTrack: nueva.habTrack, habDet: nueva.habDet, calMarcas: nueva.calMarcas, calHist, sueno, suenoHist, personas, personasHist, rutina, rutinaClaves: clavesRutina, calSync,
+    habTrack: nueva.habTrack, habDet: nueva.habDet, calMarcas: nueva.calMarcas, calHist, sueno, suenoHist, personas, personasHist, rutina, rutinaClaves: clavesRutina, sinAreaDia, sinAreaMes, rutinaMes, calSync,
     detectados: detectados.sort((a, b) => b.dia.localeCompare(a.dia)).slice(0, 40),
     sinCoincidir: [...sinCoincidir].sort((a, b) => b[1].localeCompare(a[1])).slice(0, 15).map(([titulo, dia]) => ({ titulo: titulo.slice(0, 80), dia })),
     claves,
