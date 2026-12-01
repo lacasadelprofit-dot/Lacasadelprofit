@@ -251,6 +251,7 @@ async function sincronizar(inscId, url) {
   const habTrack = insc.habTrack || {};
   const calMarcas = insc.calMarcas || {};
   let nuevos = 0; const detectados = [], sinCoincidir = new Map(), sinArea = new Map();
+  const marcadoAhora = new Set(); // 'día|área' que el calendario o las sesiones marcaron en esta lectura
   const personas = {}, personasHist = {}, vistoPer = new Set();
   // 📊 conteo del último año: eventos totales, cruzados con un área, sueño, sin área, y cuántas veces cruzó cada palabra
   const conteo = { total: 0, cruzados: 0, sueno: 0, sinArea: 0, sesiones: 0, multiArea: 0 }, palabras = {};
@@ -266,7 +267,7 @@ async function sincronizar(inscId, url) {
   // en el día en que te despertás. data.sueno['AAAA-MM-DD'] = {min, ini, fin, src:'cal'|'manual'}; años anteriores en data.suenoHist['AAAA-MM'] = {min, noches}
   // 🧺 RUTINA: comer, bañarse, peluquería… no son hábitos ni quedan "sin área". data.rutinaClaves (o sugeridas).
   // data.rutina['AAAA-MM-DD'] = {min, n, t:[títulos]} del último año. Si el evento es de un área, gana el área.
-  const RUTINA_DEF = ['desayuno', 'almuerzo', 'almorzar', 'cena', 'cenar', 'comer', 'comida', 'merienda', 'ducha', 'bañar', 'baño', 'peluquer', 'corte de pelo', 'cortarme el pelo', 'barber', 'supermercado', 'compras', 'limpieza', 'limpiar', 'lavar ropa', 'lavanderia', 'tramite', 'banco', 'cocinar'];
+  const RUTINA_DEF = ['desayuno', 'almuerzo', 'almorzar', 'cena', 'cenar', 'comer', 'comida', 'merienda', 'ducha', 'bañar', 'baño', 'pelu', 'corte de pelo', 'cortarme el pelo', 'barber', 'supermercado', 'compras', 'limpieza', 'limpiar', 'lavar ropa', 'lavanderia', 'tramite', 'banco', 'cocinar'];
   const clavesRutina = (Array.isArray(insc.rutinaClaves) ? insc.rutinaClaves : RUTINA_DEF).map(x => norm(x).trim()).filter(x => x.length >= 3);
   const rutina = {};
   // ↪ "Mover": títulos que NO van a cierta área aunque tengan una de sus palabras. data.calExcluir[área] = ['título normalizado', …]
@@ -341,7 +342,7 @@ async function sincronizar(inscId, url) {
         habTrack[oc.dia] = habTrack[oc.dia] || {};
         calMarcas[oc.dia] = calMarcas[oc.dia] || {};
         if (!habTrack[oc.dia][a]) { habTrack[oc.dia][a] = true; nuevos++; }
-        calMarcas[oc.dia][a] = ev.titulo.slice(0, 80);
+        calMarcas[oc.dia][a] = ev.titulo.slice(0, 80); marcadoAhora.add(oc.dia + '|' + a);
         const idEv = (ev.uid || ev.titulo) + '@' + oc.dia;
         if (!ignorarEv[idEv]) {
           calDet[oc.dia] = calDet[oc.dia] || {};
@@ -366,7 +367,7 @@ async function sincronizar(inscId, url) {
         const ya = ((calDet[x.dia] || {})[areaSes] || []).some(e => x.hora && e.h === x.hora);
         habTrack[x.dia] = habTrack[x.dia] || {}; calMarcas[x.dia] = calMarcas[x.dia] || {};
         if (!habTrack[x.dia][areaSes]) { habTrack[x.dia][areaSes] = true; nuevos++; }
-        calMarcas[x.dia][areaSes] = x.titulo;
+        calMarcas[x.dia][areaSes] = x.titulo; marcadoAhora.add(x.dia + '|' + areaSes);
         if (!ya) { calDet[x.dia] = calDet[x.dia] || {}; (calDet[x.dia][areaSes] = calDet[x.dia][areaSes] || []).push({ t: x.titulo, min: x.min, h: x.hora, src: 'cal', ses: true, id: 'ses' + x.id + '@' + x.dia }); }
         detectados.push({ dia: x.dia, area: areaSes, titulo: x.titulo, min: x.min, hora: x.hora });
       }
@@ -399,6 +400,21 @@ async function sincronizar(inscId, url) {
     });
     if (det[d] && !Object.keys(det[d]).length) delete det[d];
   }
+  // ✓ viejos: en el último año, si un día+área lo había marcado el calendario y en esta lectura ya no lo marca nada
+  // (ni el calendario, ni una sesión, ni algo cargado a mano), se saca el ✓ y la marca. Lo marcado a mano sin calendario no se toca.
+  const marcasFinal = { ...(fresca.calMarcas || {}), ...calMarcas };
+  let desmarcados = 0;
+  Object.keys(marcasFinal).forEach(d => {
+    if (d < desde || d > hoy) return;
+    Object.keys(marcasFinal[d] || {}).forEach(a => {
+      if (marcadoAhora.has(d + '|' + a)) return;
+      if (((det[d] || {})[a] || []).length) return;
+      if (ht[d] && ht[d][a]) { ht[d][a] = false; desmarcados++; }
+      delete marcasFinal[d][a];
+    });
+    if (!Object.keys(marcasFinal[d]).length) delete marcasFinal[d];
+  });
+  calSync.desmarcados = desmarcados;
   // lo que vino del calendario y ya quedó fuera del último año pasa al resumen (calHist); acá se borra para no duplicar
   Object.keys(det).forEach(d => {
     if (d >= desde) return;
@@ -421,7 +437,7 @@ async function sincronizar(inscId, url) {
     if (x.src === 'cal' || d > hoy || d < desdeHist) return;
     personasDeTitulo(x.t).forEach(n => sumarPersona(d, n, +x.min || 0, norm(n) + '@' + d + '@' + x.id));
   })));
-  const nueva = { ...fresca, rutina, personas, personasHist, habTrack: ht, habDet: det, calMarcas: { ...(fresca.calMarcas || {}), ...calMarcas }, calHist, sueno, suenoHist, calSync, calConectado: !!url };
+  const nueva = { ...fresca, rutina, personas, personasHist, habTrack: ht, habDet: det, calMarcas: marcasFinal, calHist, sueno, suenoHist, calSync, calConectado: !!url };
   await sb(`inscripciones?id=eq.${encodeURIComponent(inscId)}`, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ data: nueva }) });
   return {
     habTrack: nueva.habTrack, habDet: nueva.habDet, calMarcas: nueva.calMarcas, calHist, sueno, suenoHist, personas, personasHist, rutina, rutinaClaves: clavesRutina, calSync,
