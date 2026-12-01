@@ -2198,6 +2198,8 @@ function gcalAplicar(j){
   curInsc.habTrack=curInsc.habTrack||{};
   Object.entries(j.habTrack).forEach(([d,o])=>Object.entries(o||{}).forEach(([a,v])=>{
     if(v&&!(curInsc.calIgnorar||{})[d+'|'+a]){curInsc.habTrack[d]=curInsc.habTrack[d]||{};curInsc.habTrack[d][a]=true;}
+    // ✓ que había puesto el calendario y el servidor sacó (palabra borrada, movido, pasó a rutina)
+    else if(v===false&&curInsc.habTrack[d]&&curInsc.habTrack[d][a]&&curInsc.calMarcas&&curInsc.calMarcas[d]&&curInsc.calMarcas[d][a]&&!(((curInsc.habDet||{})[d]||{})[a]||[]).some(x=>x.src!=='cal'))curInsc.habTrack[d][a]=false;
   }));
   // detalle (qué actividad y cuánto duró): manda el del servidor, sin perder lo cargado a mano recién
   if(j.habDet){
