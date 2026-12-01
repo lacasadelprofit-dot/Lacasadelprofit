@@ -16177,8 +16177,10 @@ async function renderMktEstrategia(){
       <button class="tab-btn ${_estSub==='piezas'?'active':''}" onclick="_estSub='piezas';renderMktEstrategia()">🔢 Plan en números</button>
       <button class="tab-btn ${_estSub==='aliados'||_estSub==='activos'?'active':''}" onclick="_estSub='aliados';renderMktEstrategia()">🏨 Aliados</button>
       <button class="tab-btn ${_estSub==='tesoro'?'active':''}" onclick="_estSub='tesoro';renderMktEstrategia()">🗺️ Búsqueda del tesoro</button>
-    </div><div id="estVision"></div><div id="estFlujo"></div><div id="estPiezas"></div><div id="estAliTabs"></div><div id="estAliados"></div>${_estSub==='tesoro'?'<div id="mktTesoro"></div>':''}`;
+      <button class="tab-btn ${_estSub==='fbgrupos'?'active':''}" onclick="_estSub='fbgrupos';renderMktEstrategia()">👥 Grupos FB</button>
+    </div><div id="estVision"></div><div id="estFlujo"></div><div id="estPiezas"></div><div id="estAliTabs"></div><div id="estAliados"></div>${_estSub==='tesoro'?'<div id="mktTesoro"></div>':''}${_estSub==='fbgrupos'?'<div id="estFbGrupos"></div>':''}`;
   if(_estSub==='tesoro'){renderMktTesoro();return;}
+  if(_estSub==='fbgrupos'){renderFbGrupos();return;}
   if(_estSub==='piezas'){renderPlanNumeros();return;}
   if(_estSub==='activos'){_estSub='aliados';_aliVista='activos';}
   if(_estSub==='aliados'){_aliIrVista(_aliVista);return;}
@@ -16253,6 +16255,151 @@ async function guardarEstrategia(){
   const {error}=await _sb.from('configuracion').upsert({id:EST_ID,data,updated_at:data.actualizado});
   if(error){toast('⚠️ No se pudo guardar: '+error.message,'err');return;}
   _est={...data,_guardada:true};_estEditando=false;_estMetasAuto=null;renderMktEstrategia();toast('✓ Estrategia guardada');
+}
+
+/* ══════════ ESTRATEGIA · 👥 Grupos de Facebook (pedido 01/12/2026) ══════════
+   Registro de comentarios en grupos (encuentros de Barras, encuentros de Consciencia, sesiones de Barras)
+   y de las personas que llegaron por cada grupo. Se guarda en configuracion id 'cfg_fb_grupos'
+   {grupos:[{id,nombre,link,nota}], comentarios:[{id,g,f,tipo}], llegadas:[{id,g,f,nombre,tipo,res,nota}]}. */
+const FBG_ID='cfg_fb_grupos';
+const FBG_TIPOS={barras_enc:{l:'Encuentro de Barras',i:'🙌',c:'#C9A84C'},consc_enc:{l:'Encuentro de Consciencia',i:'🌀',c:'#9B82D4'},barras_ses:{l:'Sesión de Barras',i:'✨',c:'#3DAA6A'}};
+const FBG_RES={consulto:'Consultó',agendo:'Agendó',vino:'Vino / hizo la sesión'};
+let _fbg=null,_fbgBase=null,_fbgPer='mes',_fbgAbierto=null;
+async function _fbgCargar(){
+  if(_fbg)return _fbg;
+  try{const {data}=await _sb.from('configuracion').select('data').eq('id',FBG_ID).maybeSingle();
+    const d=data?.data||{};_fbg={grupos:d.grupos||[],comentarios:d.comentarios||[],llegadas:d.llegadas||[]};}
+  catch(e){_fbg={grupos:[],comentarios:[],llegadas:[]};}
+  _fbgBase=JSON.parse(JSON.stringify(_fbg));return _fbg;
+}
+async function _fbgGuardar(msg){
+  let out=_fbg;
+  try{const {data}=await _sb.from('configuracion').select('data').eq('id',FBG_ID).maybeSingle();
+    const r=data?.data;if(r)out={grupos:mezclarLista(_fbgBase.grupos,_fbg.grupos,r.grupos||[]),comentarios:mezclarLista(_fbgBase.comentarios,_fbg.comentarios,r.comentarios||[]),llegadas:mezclarLista(_fbgBase.llegadas,_fbg.llegadas,r.llegadas||[])};}catch(e){}
+  const {error}=await _sb.from('configuracion').upsert({id:FBG_ID,data:{...out,actualizado:new Date().toISOString()},updated_at:new Date().toISOString()});
+  if(error){toast('⚠️ No se pudo guardar: '+error.message,'err');return false;}
+  _fbg=out;_fbgBase=JSON.parse(JSON.stringify(out));if(msg)toast(msg);renderFbGrupos();return true;
+}
+const _fbgHoy=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');};
+const _fbgId=p=>p+Date.now().toString(36)+Math.random().toString(36).slice(2,5);
+function _fbgEnPer(f){
+  if(_fbgPer==='todo')return true;const h=_fbgHoy();
+  if(_fbgPer==='mes')return String(f).slice(0,7)===h.slice(0,7);
+  const d=new Date();d.setDate(d.getDate()-(_fbgPer==='7'?6:29));
+  const desde=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+  return f>=desde;
+}
+async function renderFbGrupos(){
+  const el=document.getElementById('estFbGrupos');if(!el)return;
+  if(!_fbg)el.innerHTML='<div style="text-align:center;padding:30px;color:var(--muted);font-size:13px">Cargando grupos…</div>';
+  await _fbgCargar();
+  const E=_escTW,G=_fbg.grupos,C=_fbg.comentarios.filter(c=>_fbgEnPer(c.f)),L=_fbg.llegadas.filter(x=>_fbgEnPer(x.f));
+  const card=(n,l,c)=>`<div class="card" style="padding:12px 14px;flex:1;min-width:130px"><div style="font-size:22px;font-weight:700;color:${c}">${n}</div><div style="font-size:11px;color:var(--muted)">${l}</div></div>`;
+  const vinieron=L.filter(x=>x.res==='vino'||x.res==='agendo').length;
+  const porTipo=Object.entries(FBG_TIPOS).map(([k,t])=>`<span style="font-size:12px;margin-right:12px">${t.i} ${t.l}: <b>${C.filter(c=>c.tipo===k).length}</b> com. · <b>${L.filter(x=>x.tipo===k).length}</b> pers.</span>`).join('');
+  const filas=G.map(g=>{
+    const cg=C.filter(c=>c.g===g.id),lg=L.filter(x=>x.g===g.id),ult=_fbg.comentarios.filter(c=>c.g===g.id).map(c=>c.f).sort().pop()||'';
+    const dias=ult?Math.round((new Date(_fbgHoy())-new Date(ult))/864e5):null;
+    const tipos=Object.entries(FBG_TIPOS).map(([k,t])=>`<button class="btn btn-s btn-sm" title="+1 comentario hoy: ${t.l}" style="border-color:${t.c};padding:3px 7px" onclick="fbgComentar('${g.id}','${k}')">${t.i} ${cg.filter(c=>c.tipo===k).length}</button>`).join(' ');
+    const abierto=_fbgAbierto===g.id;
+    return `<tr style="border-top:1px solid var(--border)">
+      <td style="padding:8px 6px"><b>${g.link?`<a href="${E(g.link)}" target="_blank" rel="noopener" style="color:inherit">${E(g.nombre)} ↗</a>`:E(g.nombre)}</b>${g.nota?`<div style="font-size:11px;color:var(--muted)">${E(g.nota)}</div>`:''}</td>
+      <td style="padding:8px 6px;white-space:nowrap">${tipos}</td>
+      <td style="padding:8px 6px;text-align:center;font-weight:700">${cg.length}</td>
+      <td style="padding:8px 6px;font-size:12px;color:${dias!=null&&dias>7?'#D4863A':'var(--muted)'}">${ult?(dias===0?'hoy':'hace '+dias+' d'):'—'}</td>
+      <td style="padding:8px 6px;text-align:center"><b style="color:#3DAA6A">${lg.length}</b> <button class="btn btn-s btn-sm" style="padding:2px 7px" title="Llegó una persona por este grupo" onclick="fbgLlegadaAbrir('${g.id}')">+🙋</button></td>
+      <td style="padding:8px 6px;text-align:center;font-size:12px">${cg.length?Math.round(lg.length/cg.length*100)+'%':'—'}</td>
+      <td style="padding:8px 6px;white-space:nowrap"><button class="btn btn-s btn-sm" onclick="_fbgAbierto=${abierto?'null':`'${g.id}'`};renderFbGrupos()">${abierto?'▲':'▼'} Ver</button> <button class="btn btn-s btn-sm" onclick="fbgGrupoEditar('${g.id}')">✏️</button></td></tr>
+      ${abierto?`<tr><td colspan="7" style="padding:6px 10px 12px">${_fbgDetalle(g.id)}</td></tr>`:''}`;
+  }).join('');
+  el.innerHTML=`
+    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:12px">
+      <div style="font-size:15px;font-weight:700">👥 Comentarios en grupos de Facebook</div>
+      <div style="display:flex;gap:4px">${[['7','7 días'],['30','30 días'],['mes','Este mes'],['todo','Todo']].map(([k,l])=>`<button class="tab-btn ${_fbgPer===k?'active':''}" onclick="_fbgPer='${k}';renderFbGrupos()">${l}</button>`).join('')}</div>
+    </div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">
+      ${card(C.length,'comentarios hechos','#5B9BD5')}${card(L.length,'personas que llegaron','#3DAA6A')}${card(vinieron,'agendaron o vinieron','#C9A84C')}${card(C.length?Math.round(L.length/C.length*100)+'%':'—','personas por comentario','#9B82D4')}${card(G.length,'grupos','var(--muted)')}
+    </div>
+    <div style="margin-bottom:12px">${porTipo}</div>
+    <div style="font-size:12px;color:var(--muted);margin-bottom:8px">Tocá ${Object.values(FBG_TIPOS).map(t=>t.i+' '+t.l).join(' · ')} para sumar +1 comentario hoy. +🙋 cuando alguien te escribe o agenda diciendo que te vio en ese grupo.</div>
+    <div class="card" style="padding:6px;overflow-x:auto">
+      <table style="width:100%;border-collapse:collapse;font-size:13px">
+        <thead><tr style="font-size:11px;color:var(--muted);text-align:left"><th style="padding:6px">Grupo</th><th style="padding:6px">+1 comentario por tipo</th><th style="padding:6px">Total</th><th style="padding:6px">Último</th><th style="padding:6px">Llegaron</th><th style="padding:6px">Conv.</th><th></th></tr></thead>
+        <tbody>${filas||'<tr><td colspan="7" style="padding:20px;text-align:center;color:var(--muted)">Todavía no cargaste grupos. Sumá el primero abajo.</td></tr>'}</tbody>
+      </table>
+    </div>
+    <div class="card" style="padding:12px;margin-top:12px">
+      <div style="font-weight:600;margin-bottom:8px" id="fbgFormTit">➕ Sumar grupo</div>
+      <input type="hidden" id="fbgEdId">
+      <div style="display:flex;gap:6px;flex-wrap:wrap">
+        <input class="fi" id="fbgNom" placeholder="Nombre del grupo" style="flex:2;min-width:180px">
+        <input class="fi" id="fbgLink" placeholder="Link del grupo (opcional)" style="flex:2;min-width:180px">
+        <input class="fi" id="fbgNota" placeholder="Nota (ciudad, reglas, días que permite publicar…)" style="flex:3;min-width:200px">
+        <button class="btn btn-p btn-sm" onclick="fbgGrupoGuardar()">💾 Guardar</button>
+        <button class="btn btn-s btn-sm" id="fbgBorrarBtn" style="display:none" onclick="fbgGrupoBorrar()">🗑 Borrar grupo</button>
+      </div>
+    </div>
+    <div id="fbgLlegForm"></div>`;
+}
+function _fbgDetalle(gid){
+  const E=_escTW,ev=[..._fbg.comentarios.filter(c=>c.g===gid).map(c=>({...c,k:'c'})),..._fbg.llegadas.filter(x=>x.g===gid).map(x=>({...x,k:'l'}))].sort((a,b)=>b.f.localeCompare(a.f)).slice(0,40);
+  if(!ev.length)return '<div style="font-size:12px;color:var(--muted)">Sin registros todavía.</div>';
+  return ev.map(x=>{const t=FBG_TIPOS[x.tipo]||{i:'•',l:''};
+    return `<div style="display:flex;gap:8px;align-items:center;font-size:12px;padding:3px 0">
+      <span style="color:var(--muted);width:78px">${x.f.split('-').reverse().join('/')}</span>
+      <span>${x.k==='c'?'💬 Comentario':'🙋 <b>'+E(x.nombre||'Persona')+'</b>'+(x.res?' · '+(FBG_RES[x.res]||''):'')}</span>
+      <span style="color:var(--muted)">${t.i} ${t.l}${x.nota?' · '+E(x.nota):''}</span>
+      <button class="btn btn-s btn-sm" style="margin-left:auto;padding:1px 6px" onclick="fbgBorrarReg('${x.k}','${x.id}')">✕</button></div>`;}).join('');
+}
+function fbgComentar(gid,tipo){
+  _fbg.comentarios.push({id:_fbgId('fc'),g:gid,f:_fbgHoy(),tipo});
+  const g=_fbg.grupos.find(x=>x.id===gid);_fbgGuardar('💬 +1 comentario en '+(g?.nombre||'el grupo'));
+}
+function fbgBorrarReg(k,id){
+  const arr=k==='c'?_fbg.comentarios:_fbg.llegadas,i=arr.findIndex(x=>x.id===id);
+  if(i>=0){arr.splice(i,1);_fbgGuardar('Registro borrado');}
+}
+function fbgLlegadaAbrir(gid){
+  const g=_fbg.grupos.find(x=>x.id===gid),el=document.getElementById('fbgLlegForm');if(!el||!g)return;
+  el.innerHTML=`<div class="card" style="padding:12px;margin-top:12px;border:1px solid #3DAA6A">
+    <div style="font-weight:600;margin-bottom:8px">🙋 Llegó una persona por <b>${_escTW(g.nombre)}</b></div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap">
+      <input class="fi" id="fbgLNom" placeholder="Nombre" style="flex:2;min-width:150px">
+      <select class="fi" id="fbgLTipo" style="flex:2;min-width:170px">${Object.entries(FBG_TIPOS).map(([k,t])=>`<option value="${k}">${t.i} ${t.l}</option>`).join('')}</select>
+      <select class="fi" id="fbgLRes" style="flex:1;min-width:140px">${Object.entries(FBG_RES).map(([k,l])=>`<option value="${k}">${l}</option>`).join('')}</select>
+      <input class="fi" type="date" id="fbgLF" value="${_fbgHoy()}" style="width:150px">
+      <input class="fi" id="fbgLNota" placeholder="Nota (opcional)" style="flex:2;min-width:150px">
+      <button class="btn btn-p btn-sm" onclick="fbgLlegadaGuardar('${gid}')">💾 Guardar</button>
+      <button class="btn btn-s btn-sm" onclick="document.getElementById('fbgLlegForm').innerHTML=''">Cancelar</button>
+    </div></div>`;
+  el.scrollIntoView({behavior:'smooth',block:'center'});document.getElementById('fbgLNom').focus();
+}
+function fbgLlegadaGuardar(gid){
+  const v=id=>document.getElementById(id).value.trim();
+  _fbg.llegadas.push({id:_fbgId('fl'),g:gid,f:v('fbgLF')||_fbgHoy(),nombre:v('fbgLNom'),tipo:v('fbgLTipo'),res:v('fbgLRes'),nota:v('fbgLNota')});
+  _fbgGuardar('🙋 Persona registrada');
+}
+function fbgGrupoEditar(gid){
+  const g=_fbg.grupos.find(x=>x.id===gid);if(!g)return;
+  document.getElementById('fbgEdId').value=g.id;document.getElementById('fbgNom').value=g.nombre||'';
+  document.getElementById('fbgLink').value=g.link||'';document.getElementById('fbgNota').value=g.nota||'';
+  document.getElementById('fbgFormTit').textContent='✏️ Editar grupo';document.getElementById('fbgBorrarBtn').style.display='';
+  document.getElementById('fbgNom').scrollIntoView({behavior:'smooth',block:'center'});
+}
+function fbgGrupoGuardar(){
+  const v=id=>document.getElementById(id).value.trim(),id=v('fbgEdId'),nombre=v('fbgNom');
+  if(!nombre){toast('Poné el nombre del grupo','err');return;}
+  const g=_fbg.grupos.find(x=>x.id===id);
+  if(g)Object.assign(g,{nombre,link:v('fbgLink'),nota:v('fbgNota')});
+  else _fbg.grupos.push({id:_fbgId('fg'),nombre,link:v('fbgLink'),nota:v('fbgNota')});
+  _fbgGuardar(g?'✓ Grupo actualizado':'✓ Grupo sumado');
+}
+function fbgGrupoBorrar(){
+  const id=document.getElementById('fbgEdId').value,g=_fbg.grupos.find(x=>x.id===id);if(!g)return;
+  const n=_fbg.comentarios.filter(c=>c.g===id).length+_fbg.llegadas.filter(x=>x.g===id).length;
+  if(!confirm('¿Borrar el grupo "'+g.nombre+'"'+(n?' y sus '+n+' registros':'')+'?'))return;
+  _fbg.grupos=_fbg.grupos.filter(x=>x.id!==id);_fbg.comentarios=_fbg.comentarios.filter(c=>c.g!==id);_fbg.llegadas=_fbg.llegadas.filter(x=>x.g!==id);
+  _fbgGuardar('Grupo borrado');
 }
 
 /* ══════════ ESTRATEGIA · 🏨 Aliados (ruta de los 60 lugares) ══════════
