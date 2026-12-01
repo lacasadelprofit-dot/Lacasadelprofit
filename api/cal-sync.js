@@ -147,21 +147,21 @@ function clavesDe(insc, areas) {
   const out = {};
   const lista0 = areas ? areas.lista : AREAS;
   lista0.forEach(a => {
-    const manual = (insc.calClaves && insc.calClaves[a]) || null;
-    let lista = Array.isArray(manual) ? manual : typeof manual === 'string' ? manual.split(',') : null;
-    if (!lista || !lista.filter(x => x.trim()).length) {
-      const h = insc.habitosElegidos && insc.habitosElegidos[a];
-      // raíz de cada palabra del hábito: "meditar" → "medit" (encuentra meditación, meditando…)
-      lista = raices(h && (h.nom || h.nombre));
-      // área extra sin hábito elegido: la raíz del nombre del área ("Finanzas" → "finan")
-      if (!lista.length && areas && areas.nombres[a]) lista = raices(areas.nombres[a]);
-    }
+    // las palabras que escribís SE SUMAN a las automáticas; con "-palabra" sacás una automática
+    const manualRaw = (insc.calClaves && insc.calClaves[a]) || [];
+    const manualL = (Array.isArray(manualRaw) ? manualRaw : String(manualRaw).split(',')).map(x => String(x).trim()).filter(Boolean);
+    const sacar = manualL.filter(x => x.startsWith('-')).map(x => norm(x.slice(1)).trim());
+    const h = insc.habitosElegidos && insc.habitosElegidos[a];
+    // automáticas: raíz de cada palabra del hábito ("meditar" → "medit") o, si no hay hábito, del nombre del área ("Acción" → "accio")
+    let auto = raices(h && (h.nom || h.nombre));
+    if (!auto.length && areas && areas.nombres[a]) auto = raices(areas.nombres[a]);
+    let lista = [...auto, ...manualL.filter(x => !x.startsWith('-'))];
     // 🎯 actividades de foco del área: sus palabras (o la raíz de su nombre) también cuentan
     (insc.foco || []).filter(x => x && x.area === a).forEach(x => {
       const pal = (Array.isArray(x.claves) ? x.claves : String(x.claves || '').split(',')).map(y => y.trim()).filter(Boolean);
       lista = [...lista, ...(pal.length ? pal : raices(x.nombre))];
     });
-    out[a] = [...new Set(lista.map(x => norm(x).trim()).filter(x => x.length >= 3))];
+    out[a] = [...new Set(lista.map(x => norm(x).trim()).filter(x => x.length >= 3 && !sacar.includes(x)))];
   });
   return out;
 }
@@ -252,6 +252,9 @@ async function sincronizar(inscId, url) {
   const calMarcas = insc.calMarcas || {};
   let nuevos = 0; const detectados = [], sinCoincidir = new Map(), sinArea = new Map();
   const personas = {}, personasHist = {}, vistoPer = new Set();
+  // 📊 conteo del último año: eventos totales, cruzados con un área, sueño, sin área, y cuántas veces cruzó cada palabra
+  const conteo = { total: 0, cruzados: 0, sueno: 0, sinArea: 0, sesiones: 0, multiArea: 0 }, palabras = {};
+  AREAS_P.forEach(a => { palabras[a] = {}; (claves[a] || []).forEach(k => { palabras[a][k] = 0; }); });
   let yo = { nombre: '', mail: '' };
   try { const sr = insc.serId ? await fila('seres', insc.serId) : null; yo = { nombre: String((sr && sr.data && sr.data.nombre) || ''), mail: String((sr && sr.data && sr.data.email) || '').toLowerCase() }; } catch (e) { }
   const sumarPersona = (dia, n, min, clave) => {
@@ -261,6 +264,14 @@ async function sincronizar(inscId, url) {
   };
   // 😴 SUEÑO: eventos "Dormir" / "Sueño" (o las palabras de data.suenoClaves). No son hábitos: se guardan aparte,
   // en el día en que te despertás. data.sueno['AAAA-MM-DD'] = {min, ini, fin, src:'cal'|'manual'}; años anteriores en data.suenoHist['AAAA-MM'] = {min, noches}
+  // 🧺 RUTINA: comer, bañarse, peluquería… no son hábitos ni quedan "sin área". data.rutinaClaves (o sugeridas).
+  // data.rutina['AAAA-MM-DD'] = {min, n, t:[títulos]} del último año. Si el evento es de un área, gana el área.
+  const RUTINA_DEF = ['desayuno', 'almuerzo', 'almorzar', 'cena', 'cenar', 'comer', 'comida', 'merienda', 'ducha', 'bañar', 'baño', 'peluquer', 'corte de pelo', 'cortarme el pelo', 'barber', 'supermercado', 'compras', 'limpieza', 'limpiar', 'lavar ropa', 'lavanderia', 'tramite', 'banco', 'cocinar'];
+  const clavesRutina = (Array.isArray(insc.rutinaClaves) ? insc.rutinaClaves : RUTINA_DEF).map(x => norm(x).trim()).filter(x => x.length >= 3);
+  const rutina = {};
+  // ↪ "Mover": títulos que NO van a cierta área aunque tengan una de sus palabras. data.calExcluir[área] = ['título normalizado', …]
+  const excluir = insc.calExcluir || {};
+  const excluido = (a, t) => (excluir[a] || []).some(x => norm(x).trim() === t.trim());
   const clavesSueno = (Array.isArray(insc.suenoClaves) && insc.suenoClaves.length ? insc.suenoClaves : ['dormi', 'sueno', 'sleep']).map(x => norm(x).trim()).filter(x => x.length >= 3);
   const suenoIgn = insc.suenoIgnorar || {};
   const sueCal = {}, suenoHist = {};
@@ -291,14 +302,29 @@ async function sincronizar(inscId, url) {
         if (finMs > ahora) continue; // todavía no te despertaste
         const fin = diaYHora(finMs), dia = fin.dia;
         if (suenoIgn[dia]) continue;
+        if (dia >= desde) { conteo.total++; conteo.sueno++; }
         if (dia < desde) { const m = dia.slice(0, 7), o = suenoHist[m] = suenoHist[m] || { min: 0, noches: 0, dias: {} }; o.min += min; o.dias[dia] = 1; continue; }
         (sueCal[dia] = sueCal[dia] || []).push([oc.ms, finMs]); // tramos: después se juntan los que se pisan
       }
       continue; // el sueño no cuenta como hábito
     }
-    const areas = AREAS_P.filter(a => claves[a].some(k => t.includes(k)));
+    const areas = AREAS_P.filter(a => claves[a].some(k => t.includes(k)) && !excluido(a, t));
+    const esRutina = !areas.length && clavesRutina.some(k => t.includes(k));
     for (const oc of ocurrencias(ev, areas.length ? desdeHist : desde, hoy, tz, ev.rrule ? modificadas[ev.uid] : null)) {
       if (oc.ms > ahora) continue; // solo lo que ya pasó
+      if (esRutina) {
+        if (oc.dia >= desde) {
+          conteo.total++; conteo.rutina = (conteo.rutina || 0) + 1;
+          const r = rutina[oc.dia] = rutina[oc.dia] || { min: 0, n: 0, t: [] };
+          r.min += min || 0; r.n++; if (r.t.length < 6) r.t.push(ev.titulo.trim().slice(0, 40) + (min ? ' ' + min + 'm' : ''));
+        }
+        continue;
+      }
+      if (oc.dia >= desde) {
+        conteo.total++;
+        if (areas.length) { conteo.cruzados++; if (areas.length > 1) conteo.multiArea++; areas.forEach(a => (claves[a] || []).forEach(k => { if (t.includes(k)) palabras[a][k] = (palabras[a][k] || 0) + 1; })); }
+        else conteo.sinArea++;
+      }
       if (oc.dia < desde) { // años anteriores: solo al resumen
         areas.forEach(a => { if (!ignorar[oc.dia + '|' + a] && !ignorarEv[(ev.uid || ev.titulo) + '@' + oc.dia]) sumarHist(oc.dia, a, ev.titulo, min); });
         continue;
@@ -335,7 +361,7 @@ async function sincronizar(inscId, url) {
         if (x.persona && x.dia <= hoy && x.dia >= desdeHist) sumarPersona(x.dia, x.persona, x.min, norm(x.persona) + '@' + x.dia + '@' + (x.hora || x.id));
         if (x.dia > hoy || x.dia < desdeHist) continue;
         if (ignorar[x.dia + '|' + areaSes] || ignorarEv['ses' + x.id + '@' + x.dia]) continue;
-        sesionesN++;
+        sesionesN++; if (x.dia >= desde) conteo.sesiones++;
         if (x.dia < desde) { sumarHist(x.dia, areaSes, x.titulo, x.min); continue; }
         const ya = ((calDet[x.dia] || {})[areaSes] || []).some(e => x.hora && e.h === x.hora);
         habTrack[x.dia] = habTrack[x.dia] || {}; calMarcas[x.dia] = calMarcas[x.dia] || {};
@@ -353,7 +379,7 @@ async function sincronizar(inscId, url) {
   }));
   const mesesHist = Object.keys(calHist).sort();
   const calSync = { cuando: new Date().toISOString(), nuevos, detectados: detectados.length, desde, hasta: hoy, histDesde: mesesHist[0] || null,
-    eventosLeidos: evs.length, sesiones: sesionesN, conCalendario: !!url, sinAreaTitulos: sinArea.size, sinAreaVeces: [...sinArea.values()].reduce((s, x) => s + x.veces, 0) };
+    eventosLeidos: evs.length, conteo, palabras, sesiones: sesionesN, conCalendario: !!url, sinAreaTitulos: sinArea.size, sinAreaVeces: [...sinArea.values()].reduce((s, x) => s + x.veces, 0) };
   // se vuelve a leer justo antes de guardar, para no pisar lo que el portal haya guardado mientras tanto
   const fresca = (await fila('inscripciones', inscId))?.data || insc;
   const ign = fresca.calIgnorar || {};
@@ -395,10 +421,10 @@ async function sincronizar(inscId, url) {
     if (x.src === 'cal' || d > hoy || d < desdeHist) return;
     personasDeTitulo(x.t).forEach(n => sumarPersona(d, n, +x.min || 0, norm(n) + '@' + d + '@' + x.id));
   })));
-  const nueva = { ...fresca, personas, personasHist, habTrack: ht, habDet: det, calMarcas: { ...(fresca.calMarcas || {}), ...calMarcas }, calHist, sueno, suenoHist, calSync, calConectado: !!url };
+  const nueva = { ...fresca, rutina, personas, personasHist, habTrack: ht, habDet: det, calMarcas: { ...(fresca.calMarcas || {}), ...calMarcas }, calHist, sueno, suenoHist, calSync, calConectado: !!url };
   await sb(`inscripciones?id=eq.${encodeURIComponent(inscId)}`, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ data: nueva }) });
   return {
-    habTrack: nueva.habTrack, habDet: nueva.habDet, calMarcas: nueva.calMarcas, calHist, sueno, suenoHist, personas, personasHist, calSync,
+    habTrack: nueva.habTrack, habDet: nueva.habDet, calMarcas: nueva.calMarcas, calHist, sueno, suenoHist, personas, personasHist, rutina, rutinaClaves: clavesRutina, calSync,
     detectados: detectados.sort((a, b) => b.dia.localeCompare(a.dia)).slice(0, 40),
     sinCoincidir: [...sinCoincidir].sort((a, b) => b[1].localeCompare(a[1])).slice(0, 15).map(([titulo, dia]) => ({ titulo: titulo.slice(0, 80), dia })),
     claves,

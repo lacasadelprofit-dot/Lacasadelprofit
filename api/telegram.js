@@ -158,13 +158,39 @@ function datos21(insc, A, desde, hasta) {
   const activos = dias.filter(d => Object.values(ht[d] || {}).some(Boolean)).length;
   return { porArea, min: porArea.reduce((s, a) => s + a.min, 0), sue, bajo: noches.filter(d => S[d].min < meta(insc)).length, noches: noches.length, e: prom('e'), a: prom('a'), activos, diario: dias.filter(d => (insc.diario || {})[d]).map(d => [d, insc.diario[d]]) };
 }
+// 🔄 CICLOS DE 21 DÍAS desde el inicio del programa. data.puntajes['cN'] = {desde, hasta, fecha, valores:{area: 1-10}}
+function inicioCiclos(insc) { return (insc.fechaInicio || '').slice(0, 10) || null; }
+function cicloDe(insc, dia) {
+  const ini = inicioCiclos(insc); if (!ini || dia < ini) return null;
+  const n = Math.floor(diasEntre(ini, dia) / 21) + 1, desde = sumar(ini, (n - 1) * 21);
+  return { n, desde, hasta: sumar(desde, 20), dia: diasEntre(desde, dia) + 1 };
+}
+// a qué ciclo va un puntaje: al que termina hoy, o al anterior si estás en los 3 primeros días del nuevo y el anterior no tiene puntaje
+function cicloParaPuntuar(insc, hoy) {
+  const c = cicloDe(insc, hoy); if (!c) return null;
+  if (c.dia <= 3 && c.n > 1 && !((insc.puntajes || {})['c' + (c.n - 1)])) return cicloDe(insc, sumar(c.desde, -1));
+  return c;
+}
+
 function mensaje21(insc, A, hoy, ciclo) {
   const desde = sumar(hoy, -20), ant = datos21(insc, A, sumar(desde, -21), sumar(desde, -1)), x = datos21(insc, A, desde, hoy);
   const flecha = (n, v) => v == null || n == null ? '' : n > v + 0.05 ? ' ↑' : n < v - 0.05 ? ' ↓' : ' =';
   const L = [`🌿 <b>Resumen de 21 días</b>${ciclo ? ' · ciclo ' + ciclo : ''}`, `${fd(desde)} → ${fd(hoy)}`, ''];
   L.push(`📅 Días activos: <b>${x.activos}/21</b>${flecha(x.activos, ant.activos)}`);
   L.push(`⏱ Tiempo dedicado: <b>${fmtMin(x.min)}</b>${flecha(x.min, ant.min)}${ant.min ? ' (antes ' + fmtMin(ant.min) + ')' : ''}`);
-  x.porArea.filter(a => a.hechos || a.min).forEach(a => L.push(`   ${a.ico} ${esc(a.nom)}: ${a.hechos}/21 días${a.min ? ' · ' + fmtMin(a.min) : ''}${a.act.length ? ' — ' + a.act.slice(0, 2).map(v => esc(v.t) + ' ' + v.n + '×').join(', ') : ''}`));
+  // 🔍 cada una de las áreas: días, tiempo, actividades, foco y cómo te puntuaste (vs el ciclo anterior y tu meta)
+  const cic = cicloDe(insc, hoy), P = insc.puntajes || {}, pAct = cic && P['c' + cic.n], pAnt = cic && P['c' + (cic.n - 1)];
+  const vis = (insc.progreso && insc.progreso._vision) || {};
+  L.push('', '🔍 <b>Área por área</b>');
+  x.porArea.forEach(a => {
+    const an = ant.porArea.find(q => q.k === a.k) || {};
+    const foco = (insc.foco || []).filter(fz => fz && fz.area === a.k).map(fz => { let n = 0; rango(desde, hoy).forEach(d => det(insc, d, a.k).forEach(e => { if (esDelFoco(fz, e.t)) n++; })); return '🎯 ' + esc(fz.nombre) + ' ' + n + '×'; });
+    const pa = pAct && pAct.valores && pAct.valores[a.k], pb = pAnt && pAnt.valores && pAnt.valores[a.k], meta = vis[a.k] && vis[a.k].nivelIdeal;
+    L.push(`${a.ico} <b>${esc(a.nom)}</b> — ${a.hechos}/21 días${flecha(a.hechos, an.hechos)}${a.min ? ' · ' + fmtMin(a.min) : ''}`);
+    const det2 = [...a.act.slice(0, 3).map(v => esc(v.t) + ' ' + v.n + '×'), ...foco];
+    if (det2.length) L.push('   ' + det2.join(' · '));
+    if (pa || pb || meta) L.push('   ' + (pa ? `Tu puntaje: <b>${pa}</b>${pb ? ' (antes ' + pb + (pa > pb ? ' ↑' : pa < pb ? ' ↓' : ' =') + ')' : ''}` : pb ? 'Ciclo anterior: ' + pb : '') + (meta ? `${pa || pb ? ' · ' : ''}meta ${meta}` : ''));
+  });
   if (x.sue != null) L.push(`😴 Sueño: <b>${fmtMin(x.sue)}</b> promedio${flecha(x.sue, ant.sue)} · ${x.bajo} de ${x.noches} noches bajo la meta`);
   if (x.e != null || x.a != null) L.push(`${x.e != null ? '⚡ Energía ' + f1(x.e) + flecha(x.e, ant.e) : ''}${x.e != null && x.a != null ? ' · ' : ''}${x.a != null ? '😊 Ánimo ' + f1(x.a) + flecha(x.a, ant.a) : ''}`);
   // lo más fuerte y lo más flojo
@@ -185,6 +211,7 @@ function mensaje21(insc, A, hoy, ciclo) {
     L.push('', `👥 Tus personas en estas ${PS.length} semana${PS.length === 1 ? '' : 's'}: ` + top.slice(0, 8).map(x => esc(x.p) + (x.n > 1 ? ' ×' + x.n : '')).join(' · '));
   }
   if (gra.length) L.push('', `🙏 ${gra.length} momento${gra.length === 1 ? '' : 's'} de gratitud anotado${gra.length === 1 ? '' : 's'}`);
+  if (!pAct) L.push('', '📊 <b>¿Cómo te puntuás en cada área este ciclo?</b> (1 a 10)', `💬 Respondé: <i>puntaje: ${A.map(() => '_').join(' ')}</i>  en el orden ${A.map(a => a.ico).join('')}`, '   o por nombre: <i>puntaje: espiritual 8, social 6…</i>');
   return L.join('\n');
 }
 
@@ -219,6 +246,40 @@ async function anotar(inscId, texto) {
     ops.push({ c: 'reg', d, v: item });
     ok.push(REG_ICO[tipo] + ' ' + (tipo === 'nota' ? 'nota guardada' : tipo === 'mejor' ? 'lo mejor del día' : tipo) + (d !== hoy ? ' (' + fd(d) + ')' : ''));
   };
+  // 📊 "puntaje: 8 6 7 5 6 7" (en el orden de las áreas) o "puntaje: espiritual 8, social 6"
+  {
+    const mpu = String(texto).trim().match(/^(?:mi\s+)?(?:puntajes?|puntuaci[oó]n|me\s+pongo|me\s+puntu[oó])\s*[:\-]?\s*([\s\S]+)$/i);
+    if (mpu) {
+      const c = cicloParaPuntuar(insc, hoy);
+      if (!c) dudas.push('Para puntuar ciclos, tu programa necesita una fecha de inicio. Pedísela a tu facilitador.');
+      else {
+        const valores = {}, cuerpo = mpu[1];
+        const nombres = {}; A.forEach(a => { nombres[norm(a.nom)] = a.k; nombres[a.k] = a.k; });
+        const porNombre = [...cuerpo.matchAll(/([a-záéíóúñü]+)\s*[:=]?\s*(10|[1-9])\b/gi)].filter(m => nombres[norm(m[1])]);
+        const palabrasArea = [...cuerpo.matchAll(/([a-záéíóúñü]{3,})\s*[:=]?\s*(?:10|[1-9])\b/gi)].map(m => m[1]);
+        if (porNombre.length) porNombre.forEach(m => { valores[nombres[norm(m[1])]] = +m[2]; });
+        else if (!palabrasArea.length) (cuerpo.match(/\b(10|[1-9])\b/g) || []).slice(0, A.length).forEach((n, i) => { valores[A[i].k] = +n; }); // solo números: en el orden de las áreas
+        const noReconocidas = palabrasArea.filter(w => !nombres[norm(w)]);
+        if (noReconocidas.length) dudas.push('No reconocí: ' + noReconocidas.map(esc).join(', ') + '. Tus áreas son: ' + A.map(a => a.ico + ' ' + esc(a.nom)).join(', '));
+        if (Object.keys(valores).length) {
+          insc.puntajes = insc.puntajes || {};
+          const prev = insc.puntajes['c' + c.n] || {};
+          const v = { desde: c.desde, hasta: c.hasta, fecha: hoy, valores: { ...(prev.valores || {}), ...valores } };
+          insc.puntajes['c' + c.n] = v; ops.push({ c: 'punt', k: 'c' + c.n, v });
+          // el puntaje también es tu "Hoy" en Mi Visión
+          insc.progreso = insc.progreso || {}; insc.progreso._vision = insc.progreso._vision || {};
+          Object.entries(valores).forEach(([k, n]) => { insc.progreso._vision[k] = { ...(insc.progreso._vision[k] || {}), nivelActual: n }; });
+          ops.push({ c: 'visHoy', v: valores });
+          ok.push('📊 ciclo ' + c.n + ': ' + A.filter(a => valores[a.k]).map(a => a.ico + ' ' + valores[a.k]).join(' · '));
+          const faltan = A.filter(a => !v.valores[a.k]); if (faltan.length) dudas.push('Te falta puntuar: ' + faltan.map(a => a.ico + ' ' + esc(a.nom)).join(', '));
+          texto = '';
+        } else {
+          if (!dudas.length) dudas.push('No entendí el puntaje. Probá: <i>puntaje: 8 6 7 5 6 7</i> (en el orden ' + A.map(a => a.ico).join('') + ')');
+          texto = ''; // era un puntaje: no se lee como actividad
+        }
+      }
+    }
+  }
   // 👥 "personas: Pedro, Ana, María…" → las personas de la semana (si es lunes, de la semana que terminó)
   {
     const mp = String(texto).trim().match(/^(?:las\s+)?(?:\d\s+)?personas(?:\s+de\s+(?:la|esta)\s+semana)?\s*[:\-]\s*([\s\S]+)$/i);
@@ -289,7 +350,7 @@ async function anotar(inscId, texto) {
   if (ok.length) {
     const fresca = (await fila('inscripciones', inscId))?.data || {};
     const nueva = { ...fresca };
-    ['habDet', 'habTrack', 'sueno', 'animo', 'diario', 'registro', 'personasSemana', 'habOff', 'suenoIgnorar'].forEach(k => { if (insc[k] !== undefined) nueva[k] = insc[k]; });
+    ['habDet', 'habTrack', 'sueno', 'animo', 'diario', 'registro', 'personasSemana', 'puntajes', 'progreso', 'habOff', 'suenoIgnorar'].forEach(k => { if (insc[k] !== undefined) nueva[k] = insc[k]; });
     nueva.tgLog = [...(fresca.tgLog || []), { ts: Date.now(), ops }].slice(-40);
     await sb(`inscripciones?id=eq.${encodeURIComponent(inscId)}`, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ data: nueva }) });
   }
@@ -306,7 +367,8 @@ const AYUDA = [
   '• <b>Registro del día</b>: <i>lo mejor: …</i> · <i>palabra: …</i> · <i>aprendizaje: …</i> · <i>gratitud: …</i> · <i>nota: …</i>',
   '   (si escribís algo suelto, lo guardo como nota del día)',
   '• Para otro día: <i>ayer gym 45</i>',
-  '• <b>Domingo, cierre de semana</b>: <i>personas: Pedro, Ana, María, Lucía, Sofi</i>', '',
+  '• <b>Domingo, cierre de semana</b>: <i>personas: Pedro, Ana, María, Lucía, Sofi</i>',
+  '• <b>Cada 21 días, tu puntaje por área</b> (1 a 10): <i>puntaje: 8 6 7 5 6 7</i>', '',
   'Comandos: /hoy (tu día) · /resumen (últimos 21 días) · /ayuda'
 ].join('\n');
 
@@ -369,7 +431,7 @@ module.exports = async function handler(req, res) {
       if (/^\/(ayuda|help|start)\b/i.test(txt)) { await enviar(tok, chat, AYUDA); return res.status(200).json({ ok: true }); }
       if (/^\/(hoy|dia)\b/i.test(txt) || /^\/(resumen|21)\b/i.test(txt)) {
         const insc = (await fila('inscripciones', v.data.inscId))?.data || {}, A = await areasInfo(insc), hoy = hoyBR();
-        await enviar(tok, chat, /^\/(hoy|dia)/i.test(txt) ? mensajeDia(insc, A, hoy, v.data.nombre) : mensaje21(insc, A, hoy, 0));
+        await enviar(tok, chat, /^\/(hoy|dia)/i.test(txt) ? mensajeDia(insc, A, hoy, v.data.nombre) : mensaje21(insc, A, hoy, (cicloDe(insc, hoy) || {}).n || 0));
         return res.status(200).json({ ok: true });
       }
       const { ok, dudas } = await anotar(v.data.inscId, txt);
