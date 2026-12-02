@@ -16300,7 +16300,7 @@ async function renderFbGrupos(){
   const filas=G.map(g=>{
     const cg=C.filter(c=>c.g===g.id),lg=L.filter(x=>x.g===g.id),ult=_fbg.comentarios.filter(c=>c.g===g.id).map(c=>c.f).sort().pop()||'';
     const dias=ult?Math.round((new Date(_fbgHoy())-new Date(ult))/864e5):null;
-    const tipos=Object.entries(FBG_TIPOS).map(([k,t])=>`<button class="btn btn-s btn-sm" title="+1 comentario hoy: ${t.l}" style="border-color:${t.c};padding:3px 7px" onclick="fbgComentar('${g.id}','${k}')">${t.i} ${cg.filter(c=>c.tipo===k).length}</button>`).join(' ');
+    const tipos=Object.entries(FBG_TIPOS).map(([k,t])=>`<button class="btn btn-s btn-sm" title="Nueva publicación: ${t.l}" style="border-color:${t.c};padding:3px 7px" onclick="fbgComentar('${g.id}','${k}')">${t.i} ${cg.filter(c=>c.tipo===k).length}</button>`).join(' ');
     const abierto=_fbgAbierto===g.id;
     return `<tr style="border-top:1px solid var(--border)">
       <td style="padding:8px 6px"><b>${g.link?`<a href="${E(g.link)}" target="_blank" rel="noopener" style="color:inherit">${E(g.nombre)} ↗</a>`:E(g.nombre)}</b>${g.nota?`<div style="font-size:11px;color:var(--muted)">${E(g.nota)}</div>`:''}</td>
@@ -16321,7 +16321,7 @@ async function renderFbGrupos(){
       ${card(C.length,'comentarios hechos','#5B9BD5')}${card(L.length,'personas que llegaron','#3DAA6A')}${card(vinieron,'agendaron o vinieron','#C9A84C')}${card(C.length?Math.round(L.length/C.length*100)+'%':'—','personas por comentario','#9B82D4')}${card(G.length,'grupos','var(--muted)')}
     </div>
     <div style="margin-bottom:12px">${porTipo}</div>
-    <div style="font-size:12px;color:var(--muted);margin-bottom:8px">Tocá ${Object.values(FBG_TIPOS).map(t=>t.i+' '+t.l).join(' · ')} para sumar +1 comentario hoy. +🙋 cuando alguien te escribe o agenda diciendo que te vio en ese grupo.</div>
+    <div style="font-size:12px;color:var(--muted);margin-bottom:8px">Tocá ${Object.values(FBG_TIPOS).map(t=>t.i+' '+t.l).join(' · ')} para sumar una publicación (con su link, para seguirla después en ▼ Ver). +🙋 cuando alguien te escribe o agenda diciendo que te vio en ese grupo.</div>
     <div class="card" style="padding:6px;overflow-x:auto">
       <table style="width:100%;border-collapse:collapse;font-size:13px">
         <thead><tr style="font-size:11px;color:var(--muted);text-align:left"><th style="padding:6px">Grupo</th><th style="padding:6px">+1 comentario por tipo</th><th style="padding:6px">Total</th><th style="padding:6px">Último</th><th style="padding:6px">Llegaron</th><th style="padding:6px">Conv.</th><th></th></tr></thead>
@@ -16349,11 +16349,35 @@ function _fbgDetalle(gid){
       <span style="color:var(--muted);width:78px">${x.f.split('-').reverse().join('/')}</span>
       <span>${x.k==='c'?'💬 Comentario':'🙋 <b>'+E(x.nombre||'Persona')+'</b>'+(x.res?' · '+(FBG_RES[x.res]||''):'')}</span>
       <span style="color:var(--muted)">${t.i} ${t.l}${x.nota?' · '+E(x.nota):''}</span>
-      <button class="btn btn-s btn-sm" style="margin-left:auto;padding:1px 6px" onclick="fbgBorrarReg('${x.k}','${x.id}')">✕</button></div>`;}).join('');
+      ${x.k==='c'&&x.link?`<a href="${E(x.link)}" target="_blank" rel="noopener" class="btn btn-s btn-sm" style="padding:1px 7px;text-decoration:none">🔗 Ver publicación</a>`:''}
+      <span style="margin-left:auto;display:flex;gap:4px">${x.k==='c'?`<button class="btn btn-s btn-sm" style="padding:1px 6px" title="${x.link?'Editar link / nota':'Agregar link'}" onclick="fbgComentar(null,null,'${x.id}')">${x.link?'✏️':'+🔗'}</button>`:''}
+      <button class="btn btn-s btn-sm" style="padding:1px 6px" onclick="fbgBorrarReg('${x.k}','${x.id}')">✕</button></span></div>`;}).join('');
 }
-function fbgComentar(gid,tipo){
-  _fbg.comentarios.push({id:_fbgId('fc'),g:gid,f:_fbgHoy(),tipo});
-  const g=_fbg.grupos.find(x=>x.id===gid);_fbgGuardar('💬 +1 comentario en '+(g?.nombre||'el grupo'));
+/* Comentario con link de la publicación (opcional) para hacerle seguimiento. cid = editar uno existente. */
+function fbgComentar(gid,tipo,cid){
+  const c=cid?_fbg.comentarios.find(x=>x.id===cid):null;if(c){gid=c.g;tipo=c.tipo;}
+  const g=_fbg.grupos.find(x=>x.id===gid),el=document.getElementById('fbgLlegForm');if(!el||!g)return;
+  const E=_escTW;
+  el.innerHTML=`<div class="card" style="padding:12px;margin-top:12px;border:1px solid #5B9BD5">
+    <div style="font-weight:600;margin-bottom:8px">💬 ${c?'Editar publicación':'Publicación nueva'} en <b>${E(g.nombre)}</b></div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap">
+      <input class="fi" id="fbgCLink" placeholder="Link de la publicación (opcional, pegalo desde Facebook)" value="${E(c?.link||'')}" style="flex:3;min-width:220px" onkeydown="if(event.key==='Enter')fbgComentarGuardar('${gid}','${c?c.id:''}')">
+      <select class="fi" id="fbgCTipo" style="flex:2;min-width:170px">${Object.entries(FBG_TIPOS).map(([k,t])=>`<option value="${k}" ${k===tipo?'selected':''}>${t.i} ${t.l}</option>`).join('')}</select>
+      <input class="fi" type="date" id="fbgCF" value="${c?.f||_fbgHoy()}" style="width:150px">
+      <input class="fi" id="fbgCNota" placeholder="Nota / seguimiento (reacciones, respuestas…)" value="${E(c?.nota||'')}" style="flex:3;min-width:200px">
+      <button class="btn btn-p btn-sm" onclick="fbgComentarGuardar('${gid}','${c?c.id:''}')">💾 Guardar</button>
+      <button class="btn btn-s btn-sm" onclick="document.getElementById('fbgLlegForm').innerHTML=''">Cancelar</button>
+    </div></div>`;
+  el.scrollIntoView({behavior:'smooth',block:'center'});document.getElementById('fbgCLink').focus();
+}
+function fbgComentarGuardar(gid,cid){
+  const v=id=>document.getElementById(id).value.trim();
+  let link=v('fbgCLink');if(link&&!/^https?:\/\//i.test(link))link='https://'+link;
+  const datos={f:v('fbgCF')||_fbgHoy(),tipo:v('fbgCTipo'),link,nota:v('fbgCNota')};
+  const c=cid?_fbg.comentarios.find(x=>x.id===cid):null;
+  if(c)Object.assign(c,datos);else _fbg.comentarios.push({id:_fbgId('fc'),g:gid,...datos});
+  const g=_fbg.grupos.find(x=>x.id===gid);_fbgAbierto=gid;
+  _fbgGuardar(c?'✓ Publicación actualizada':'💬 +1 comentario en '+(g?.nombre||'el grupo'));
 }
 function fbgBorrarReg(k,id){
   const arr=k==='c'?_fbg.comentarios:_fbg.llegadas,i=arr.findIndex(x=>x.id===id);
@@ -16928,11 +16952,11 @@ const _fjIr={
   redes:()=>irMkt('contenido'),planif:()=>{irMkt('contenido');setTimeout(()=>setContSection('redes'),50);},
   flyers:()=>irTesoro('flyers'),historial:()=>irTesoro('historial'),stickers:()=>irTesoro('stickers'),ruletaP:()=>irTesoro('ruleta'),tesoro:()=>irTesoro('resumen'),album:()=>irTesoro('album'),
   crm:()=>irMkt('crm'),regalos:()=>irMkt('regalos'),sesiones:()=>nav('sesiones',null),calendario:()=>nav('calendario',null),
-  encuentros:()=>nav('encuentros',null),aliados:()=>{_estSub='aliados';renderMktEstrategia();},metas:()=>{_estSub='vision';renderMktEstrategia();},
+  encuentros:()=>nav('encuentros',null),aliados:()=>{_estSub='aliados';renderMktEstrategia();},fbgrupos:()=>{_estSub='fbgrupos';renderMktEstrategia();},metas:()=>{_estSub='vision';renderMktEstrategia();},
   seres:()=>nav('seres',null),stats:()=>irMkt('stats')
 };
 const FJ_PASOS=[
-  {n:1,t:'Me conoce',ico:'👀',yo:'- 3 publicaciones por día en Instagram y 3 en TikTok\n- Flyers con QR en las 3 ciudades\n- Visitas a aliados (spas, hoteles, posadas)\n- Encuentros y boca a boca',sis:'- Trae solo las métricas de Instagram y TikTok (6:00)\n- Cuenta cada escaneo de flyer por código',ir:[['📱 Redes sociales','redes'],['📱 Flyers','flyers'],['🏨 Aliados','aliados']]},
+  {n:1,t:'Me conoce',ico:'👀',yo:'- 3 publicaciones por día en Instagram y 3 en TikTok\n- Flyers con QR en las 3 ciudades\n- Visitas a aliados (spas, hoteles, posadas)\n- Comentarios en grupos de Facebook\n- Encuentros y boca a boca',sis:'- Trae solo las métricas de Instagram y TikTok (6:00)\n- Cuenta cada escaneo de flyer por código',ir:[['📱 Redes sociales','redes'],['📱 Flyers','flyers'],['🏨 Aliados','aliados'],['👥 Grupos FB','fbgrupos']]},
   {n:2,t:'Primer contacto (lo hace la web)',ico:'🎡',yo:'- Nada: la web hace el trabajo',sis:'- Ruleta, guía de 20 preguntas, búsqueda del tesoro y agenda web\n- Cuenta escaneos y giros por flyer (sin datos personales)\n- Guarda los datos de quien pide la guía o reserva, y te avisa por Telegram',ir:[['🗺️ Búsqueda del tesoro','tesoro'],['📊 Stats Landing','stats']]},
   {n:3,t:'Seguimiento el mismo día (lo hacés vos)',ico:'💬',yo:'- Responder por WhatsApp a quien pidió la guía o escribió\n- Ofrecer la sesión o la próxima clase',sis:'- Lista de guías pedidas con su origen (portada o ruleta · flyer)\n- Prospectos en el CRM',ir:[['👥 CRM · Guías pedidas','crm'],['🎁 Regalos','regalos']]},
   {n:4,t:'Sesión (puerta de entrada)',ico:'✨',yo:'- Dar la sesión (unas 15 por semana, por la mañana)\n- Cargar en la sesión el código del flyer de origen (único paso manual)\n- Pedir la reseña en Google Maps',sis:'- Turnos y señas desde la agenda web\n- Aviso por Telegram de cada turno\n- Suma sola a la meta de sesiones',ir:[['✨ Sesiones','sesiones'],['📅 Agenda','calendario']]},
@@ -16941,7 +16965,7 @@ const FJ_PASOS=[
   {n:7,t:'Multiplica',ico:'🌱',yo:'- Reseñas, testimonios y contenido con la comunidad\n- Alumnos que coordinan intercambios cuando no estoy\n- Aliados que derivan a la clase',sis:'- Metas de la temporada actualizadas\n- Seres con su historial completo',ir:[['💫 Seres','seres'],['📈 Metas','metas']]}
 ];
 const FJ_RUTINA=[
-  {t:'Cada día',ico:'☀️',x:'- 6:30 · leer el resumen de Telegram (turnos, clases, encuentros, guías, aliados, redes)\n- Mañana · sesiones (hasta 3)\n- Responder el mismo día las guías pedidas y los mensajes\n- 3 publicaciones en Instagram y 3 en TikTok\n- Visitar 1–2 aliados y anotar el estado en Aliados'},
+  {t:'Cada día',ico:'☀️',x:'- 6:30 · leer el resumen de Telegram (turnos, clases, encuentros, guías, aliados, redes)\n- Mañana · sesiones (hasta 3)\n- Responder el mismo día las guías pedidas y los mensajes\n- 3 publicaciones en Instagram y 3 en TikTok\n- Visitar 1–2 aliados y anotar el estado en Aliados\n- Comentar en 2–3 grupos de Facebook (encuentros de Barras, de Consciencia o sesiones) y sumarlo en Estrategia → 👥 Grupos FB · próximo paso: un link con etiqueta por grupo para medir quién entra'},
   {t:'Cada 3 días',ico:'⭐',x:'- Abrir las reseñas de Google Maps (Accesos rápidos → Reseñas de Google)\n- Responder las nuevas y agradecer\n- Cargar el número en la meta (⭐ Actualizar): la meta es pasar las +100\n- Pedir la reseña al terminar cada sesión (botón en Sesiones: manda tu link de Google Maps por WhatsApp)\n- Las reseñas nuevas, a la web: así la landing se mantiene activa'},
   {t:'Cada semana',ico:'📆',x:'- Planificar el contenido de la semana en el Planificador\n- Encuentro de Consciencia → cargar participantes\n- Decisión semanal de flyers: mover, redistribuir o enfocar según el panel\n- Seguimiento de los aliados «en conversación»'},
   {t:'Cada 21 días',ico:'🔁',x:'- Intercambio de Barras → cargar participantes\n- Invitar a los alumnos nuevos'},
