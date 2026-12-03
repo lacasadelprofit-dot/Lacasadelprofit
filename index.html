@@ -16171,16 +16171,18 @@ async function _estCalcAuto(){
 const _estE=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 async function renderMktEstrategia(){
   const cont=document.getElementById('mktEstrategia');if(!cont)return;
-  cont.innerHTML=`<div style="display:flex;gap:6px;margin-bottom:16px">
+  cont.innerHTML=`<div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:16px">
       <button class="tab-btn ${_estSub==='vision'?'active':''}" onclick="_estSub='vision';renderMktEstrategia()">🧭 Visión y metas</button>
       <button class="tab-btn ${_estSub==='flujo'?'active':''}" onclick="_estSub='flujo';renderMktEstrategia()">🔄 Flujo de trabajo</button>
       <button class="tab-btn ${_estSub==='piezas'?'active':''}" onclick="_estSub='piezas';renderMktEstrategia()">🔢 Plan en números</button>
       <button class="tab-btn ${_estSub==='aliados'||_estSub==='activos'?'active':''}" onclick="_estSub='aliados';renderMktEstrategia()">🏨 Aliados</button>
       <button class="tab-btn ${_estSub==='tesoro'?'active':''}" onclick="_estSub='tesoro';renderMktEstrategia()">🗺️ Búsqueda del tesoro</button>
       <button class="tab-btn ${_estSub==='fbgrupos'?'active':''}" onclick="_estSub='fbgrupos';renderMktEstrategia()">👥 Grupos FB</button>
-    </div><div id="estVision"></div><div id="estFlujo"></div><div id="estPiezas"></div><div id="estAliTabs"></div><div id="estAliados"></div>${_estSub==='tesoro'?'<div id="mktTesoro"></div>':''}${_estSub==='fbgrupos'?'<div id="estFbGrupos"></div>':''}`;
+      <button class="tab-btn ${_estSub==='lives'?'active':''}" onclick="_estSub='lives';renderMktEstrategia()">🔴 Lives</button>
+    </div><div id="estVision"></div><div id="estFlujo"></div><div id="estPiezas"></div><div id="estAliTabs"></div><div id="estAliados"></div>${_estSub==='tesoro'?'<div id="mktTesoro"></div>':''}${_estSub==='fbgrupos'?'<div id="estFbGrupos"></div>':''}${_estSub==='lives'?'<div id="estLives"></div>':''}`;
   if(_estSub==='tesoro'){renderMktTesoro();return;}
   if(_estSub==='fbgrupos'){renderFbGrupos();return;}
+  if(_estSub==='lives'){renderLives();return;}
   if(_estSub==='piezas'){renderPlanNumeros();return;}
   if(_estSub==='activos'){_estSub='aliados';_aliVista='activos';}
   if(_estSub==='aliados'){_aliIrVista(_aliVista);return;}
@@ -16264,18 +16266,21 @@ async function guardarEstrategia(){
 const FBG_ID='cfg_fb_grupos';
 const FBG_TIPOS={barras_enc:{l:'Encuentro de Barras',i:'🙌',c:'#C9A84C'},consc_enc:{l:'Encuentro de Consciencia',i:'🌀',c:'#9B82D4'},barras_ses:{l:'Sesión de Barras',i:'✨',c:'#3DAA6A'}};
 const FBG_RES={consulto:'Consultó',agendo:'Agendó',vino:'Vino / hizo la sesión'};
+/* Estado de la publicación en el grupo (pedido 03/12: a veces queda en revisión del admin del grupo). Sin estado = publicada (datos viejos). */
+const FBG_EST={publicada:{l:'Publicada',i:'✅',c:'#3DAA6A'},revision:{l:'En revisión',i:'⏳',c:'#D4863A'},rechazada:{l:'Rechazada',i:'⛔',c:'#C0392B'},borrada:{l:'La borraron',i:'🗑',c:'#888'}};
+const _fbgEst=c=>c.estado||'publicada';
 let _fbg=null,_fbgBase=null,_fbgPer='mes',_fbgAbierto=null;
 async function _fbgCargar(){
   if(_fbg)return _fbg;
   try{const {data}=await _sb.from('configuracion').select('data').eq('id',FBG_ID).maybeSingle();
-    const d=data?.data||{};_fbg={grupos:d.grupos||[],comentarios:d.comentarios||[],llegadas:d.llegadas||[]};}
-  catch(e){_fbg={grupos:[],comentarios:[],llegadas:[]};}
+    const d=data?.data||{};_fbg={grupos:d.grupos||[],comentarios:d.comentarios||[],llegadas:d.llegadas||[],metaDia:d.metaDia||10};}
+  catch(e){_fbg={grupos:[],comentarios:[],llegadas:[],metaDia:10};}
   _fbgBase=JSON.parse(JSON.stringify(_fbg));return _fbg;
 }
 async function _fbgGuardar(msg){
   let out=_fbg;
   try{const {data}=await _sb.from('configuracion').select('data').eq('id',FBG_ID).maybeSingle();
-    const r=data?.data;if(r)out={grupos:mezclarLista(_fbgBase.grupos,_fbg.grupos,r.grupos||[]),comentarios:mezclarLista(_fbgBase.comentarios,_fbg.comentarios,r.comentarios||[]),llegadas:mezclarLista(_fbgBase.llegadas,_fbg.llegadas,r.llegadas||[])};}catch(e){}
+    const r=data?.data;if(r)out={grupos:mezclarLista(_fbgBase.grupos,_fbg.grupos,r.grupos||[]),comentarios:mezclarLista(_fbgBase.comentarios,_fbg.comentarios,r.comentarios||[]),llegadas:mezclarLista(_fbgBase.llegadas,_fbg.llegadas,r.llegadas||[]),metaDia:_fbg.metaDia};}catch(e){}
   const {error}=await _sb.from('configuracion').upsert({id:FBG_ID,data:{...out,actualizado:new Date().toISOString()},updated_at:new Date().toISOString()});
   if(error){toast('⚠️ No se pudo guardar: '+error.message,'err');return false;}
   _fbg=out;_fbgBase=JSON.parse(JSON.stringify(out));if(msg)toast(msg);renderFbGrupos();return true;
@@ -16296,36 +16301,62 @@ async function renderFbGrupos(){
   const E=_escTW,G=_fbg.grupos,C=_fbg.comentarios.filter(c=>_fbgEnPer(c.f)),L=_fbg.llegadas.filter(x=>_fbgEnPer(x.f));
   const card=(n,l,c)=>`<div class="card" style="padding:12px 14px;flex:1;min-width:130px"><div style="font-size:22px;font-weight:700;color:${c}">${n}</div><div style="font-size:11px;color:var(--muted)">${l}</div></div>`;
   const vinieron=L.filter(x=>x.res==='vino'||x.res==='agendo').length;
+  const fmtN=n=>Number(n||0).toLocaleString('es-AR');
+  const totMiem=G.reduce((s,g)=>s+(+g.miembros||0),0);
+  const hoyN=_fbg.comentarios.filter(c=>c.f===_fbgHoy()).length,meta=_fbg.metaDia||10;
+  const hoyCol=hoyN>=meta?'#3DAA6A':hoyN?'#C9A84C':'var(--muted)';
+  const hoyBox=`<div class="card" style="padding:10px 14px;margin-bottom:10px;display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+    <div style="font-size:13px;font-weight:600">📅 Hoy: <span style="color:${hoyCol};font-size:18px">${hoyN} / ${meta}</span> comentarios ${hoyN>=meta?'✓':''}</div>
+    <div style="flex:1;min-width:120px;height:8px;background:var(--border);border-radius:4px;overflow:hidden"><div style="height:100%;width:${Math.min(100,hoyN/meta*100)}%;background:${hoyCol}"></div></div>
+    <button class="btn btn-s btn-sm" style="padding:2px 8px" title="Cambiar la meta diaria" onclick="fbgMetaDia()">🎯 Meta</button></div>`;
+  const enRev=_fbg.comentarios.filter(c=>_fbgEst(c)==='revision').sort((a,b)=>a.f.localeCompare(b.f));
+  const revBox=enRev.length?`<div class="card" style="padding:10px 14px;margin-bottom:10px;border:1px solid #D4863A">
+    <div style="font-weight:600;font-size:13px;margin-bottom:6px">⏳ ${enRev.length} publicaci${enRev.length===1?'ón':'ones'} en revisión — fijate si ya las aprobaron</div>
+    ${enRev.map(c=>{const g=G.find(x=>x.id===c.g),t=FBG_TIPOS[c.tipo]||{i:'•',l:''},d=Math.round((new Date(_fbgHoy())-new Date(c.f))/864e5);
+      return `<div style="display:flex;gap:8px;align-items:center;font-size:12px;padding:3px 0;flex-wrap:wrap">
+        <b>${E(g?.nombre||'Grupo')}</b><span style="color:var(--muted)">${t.i} ${t.l}</span>
+        <span style="color:${d>3?'#C0392B':'var(--muted)'}">${d===0?'hoy':'hace '+d+' d'}</span>
+        ${c.link?`<a href="${E(c.link)}" target="_blank" rel="noopener" class="btn btn-s btn-sm" style="padding:1px 7px;text-decoration:none">🔗 Ver</a>`:''}
+        <span style="margin-left:auto;display:flex;gap:4px">
+          <button class="btn btn-s btn-sm" style="padding:1px 7px;border-color:#3DAA6A" onclick="fbgEstado('${c.id}','publicada')">✅ Publicada</button>
+          <button class="btn btn-s btn-sm" style="padding:1px 7px" onclick="fbgEstado('${c.id}','rechazada')">⛔ Rechazada</button></span></div>`;}).join('')}
+  </div>`:'';
   const porTipo=Object.entries(FBG_TIPOS).map(([k,t])=>`<span style="font-size:12px;margin-right:12px">${t.i} ${t.l}: <b>${C.filter(c=>c.tipo===k).length}</b> com. · <b>${L.filter(x=>x.tipo===k).length}</b> pers.</span>`).join('');
   const filas=G.map(g=>{
     const cg=C.filter(c=>c.g===g.id),lg=L.filter(x=>x.g===g.id),ult=_fbg.comentarios.filter(c=>c.g===g.id).map(c=>c.f).sort().pop()||'';
     const dias=ult?Math.round((new Date(_fbgHoy())-new Date(ult))/864e5):null;
     const tipos=Object.entries(FBG_TIPOS).map(([k,t])=>`<button class="btn btn-s btn-sm" title="Nueva publicación: ${t.l}" style="border-color:${t.c};padding:3px 7px" onclick="fbgComentar('${g.id}','${k}')">${t.i} ${cg.filter(c=>c.tipo===k).length}</button>`).join(' ');
     const abierto=_fbgAbierto===g.id;
+    const hist=g.miembrosHist||[],prev=hist.length>1?hist[hist.length-2]:null;
+    const crec=prev&&g.miembros!=null?(+g.miembros)-(+prev.n):null;
+    const por1k=+g.miembros>0&&lg.length?(lg.length/(+g.miembros)*1000).toFixed(1):null;
+    const miemCel=`<td style="padding:8px 6px;text-align:right;white-space:nowrap"><span style="cursor:pointer;border-bottom:1px dashed var(--muted)" title="Actualizar cantidad de miembros${g.miembrosF?' (último dato: '+g.miembrosF.split('-').reverse().join('/')+')':''}" onclick="fbgMiembros('${g.id}')">${g.miembros!=null&&g.miembros!==''?fmtN(g.miembros):'+ cargar'}</span>${crec?`<div style="font-size:10px;color:${crec>0?'#3DAA6A':'#D4863A'}">${crec>0?'+':''}${fmtN(crec)}</div>`:''}${por1k?`<div style="font-size:10px;color:var(--muted)" title="Personas que llegaron cada 1.000 miembros">${por1k} c/1000</div>`:''}</td>`;
     return `<tr style="border-top:1px solid var(--border)">
       <td style="padding:8px 6px"><b>${g.link?`<a href="${E(g.link)}" target="_blank" rel="noopener" style="color:inherit">${E(g.nombre)} ↗</a>`:E(g.nombre)}</b>${g.nota?`<div style="font-size:11px;color:var(--muted)">${E(g.nota)}</div>`:''}</td>
+      ${miemCel}
       <td style="padding:8px 6px;white-space:nowrap">${tipos}</td>
-      <td style="padding:8px 6px;text-align:center;font-weight:700">${cg.length}</td>
+      <td style="padding:8px 6px;text-align:center"><b>${cg.length}</b>${(()=>{const r=cg.filter(c=>_fbgEst(c)==='revision').length,x=cg.filter(c=>['rechazada','borrada'].includes(_fbgEst(c))).length;return r||x?`<div style="font-size:10px;white-space:nowrap">${r?`<span style="color:#D4863A" title="En revisión">⏳${r}</span> `:''}${x?`<span style="color:#C0392B" title="Rechazadas o borradas">⛔${x}</span>`:''}</div>`:'';})()}</td>
       <td style="padding:8px 6px;font-size:12px;color:${dias!=null&&dias>7?'#D4863A':'var(--muted)'}">${ult?(dias===0?'hoy':'hace '+dias+' d'):'—'}</td>
       <td style="padding:8px 6px;text-align:center"><b style="color:#3DAA6A">${lg.length}</b> <button class="btn btn-s btn-sm" style="padding:2px 7px" title="Llegó una persona por este grupo" onclick="fbgLlegadaAbrir('${g.id}')">+🙋</button></td>
       <td style="padding:8px 6px;text-align:center;font-size:12px">${cg.length?Math.round(lg.length/cg.length*100)+'%':'—'}</td>
       <td style="padding:8px 6px;white-space:nowrap"><button class="btn btn-s btn-sm" onclick="_fbgAbierto=${abierto?'null':`'${g.id}'`};renderFbGrupos()">${abierto?'▲':'▼'} Ver</button> <button class="btn btn-s btn-sm" onclick="fbgGrupoEditar('${g.id}')">✏️</button></td></tr>
-      ${abierto?`<tr><td colspan="7" style="padding:6px 10px 12px">${_fbgDetalle(g.id)}</td></tr>`:''}`;
+      ${abierto?`<tr><td colspan="8" style="padding:6px 10px 12px">${_fbgDetalle(g.id)}</td></tr>`:''}`;
   }).join('');
   el.innerHTML=`
     <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:12px">
-      <div style="font-size:15px;font-weight:700">👥 Comentarios en grupos de Facebook</div>
+      <div style="font-size:15px;font-weight:700">👥 Publicaciones en grupos de Facebook</div>
       <div style="display:flex;gap:4px">${[['7','7 días'],['30','30 días'],['mes','Este mes'],['todo','Todo']].map(([k,l])=>`<button class="tab-btn ${_fbgPer===k?'active':''}" onclick="_fbgPer='${k}';renderFbGrupos()">${l}</button>`).join('')}</div>
     </div>
+    ${hoyBox}${revBox}
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">
-      ${card(C.length,'comentarios hechos','#5B9BD5')}${card(L.length,'personas que llegaron','#3DAA6A')}${card(vinieron,'agendaron o vinieron','#C9A84C')}${card(C.length?Math.round(L.length/C.length*100)+'%':'—','personas por comentario','#9B82D4')}${card(G.length,'grupos','var(--muted)')}
+      ${card(C.length,'comentarios hechos','#5B9BD5')}${card(L.length,'personas que llegaron','#3DAA6A')}${card(vinieron,'agendaron o vinieron','#C9A84C')}${card(C.length?Math.round(L.length/C.length*100)+'%':'—','personas por comentario','#9B82D4')}${card(G.length,'grupos','var(--muted)')}${card(totMiem?fmtN(totMiem):'—','miembros en total (alcance)','#E07B5A')}
     </div>
     <div style="margin-bottom:12px">${porTipo}</div>
     <div style="font-size:12px;color:var(--muted);margin-bottom:8px">Tocá ${Object.values(FBG_TIPOS).map(t=>t.i+' '+t.l).join(' · ')} para sumar una publicación (con su link, para seguirla después en ▼ Ver). +🙋 cuando alguien te escribe o agenda diciendo que te vio en ese grupo.</div>
     <div class="card" style="padding:6px;overflow-x:auto">
       <table style="width:100%;border-collapse:collapse;font-size:13px">
-        <thead><tr style="font-size:11px;color:var(--muted);text-align:left"><th style="padding:6px">Grupo</th><th style="padding:6px">+1 comentario por tipo</th><th style="padding:6px">Total</th><th style="padding:6px">Último</th><th style="padding:6px">Llegaron</th><th style="padding:6px">Conv.</th><th></th></tr></thead>
-        <tbody>${filas||'<tr><td colspan="7" style="padding:20px;text-align:center;color:var(--muted)">Todavía no cargaste grupos. Sumá el primero abajo.</td></tr>'}</tbody>
+        <thead><tr style="font-size:11px;color:var(--muted);text-align:left"><th style="padding:6px">Grupo</th><th style="padding:6px;text-align:right">Miembros</th><th style="padding:6px">+1 comentario por tipo</th><th style="padding:6px">Total</th><th style="padding:6px">Último</th><th style="padding:6px">Llegaron</th><th style="padding:6px">Conv.</th><th></th></tr></thead>
+        <tbody>${filas||'<tr><td colspan="8"style="padding:20px;text-align:center;color:var(--muted)">Todavía no cargaste grupos. Sumá el primero abajo.</td></tr>'}</tbody>
       </table>
     </div>
     <div class="card" style="padding:12px;margin-top:12px">
@@ -16334,10 +16365,17 @@ async function renderFbGrupos(){
       <div style="display:flex;gap:6px;flex-wrap:wrap">
         <input class="fi" id="fbgNom" placeholder="Nombre del grupo" style="flex:2;min-width:180px">
         <input class="fi" id="fbgLink" placeholder="Link del grupo (opcional)" style="flex:2;min-width:180px">
+        <input class="fi" id="fbgMiem" type="number" min="0" placeholder="Miembros" style="width:110px">
         <input class="fi" id="fbgNota" placeholder="Nota (ciudad, reglas, días que permite publicar…)" style="flex:3;min-width:200px">
         <button class="btn btn-p btn-sm" onclick="fbgGrupoGuardar()">💾 Guardar</button>
         <button class="btn btn-s btn-sm" id="fbgBorrarBtn" style="display:none" onclick="fbgGrupoBorrar()">🗑 Borrar grupo</button>
       </div>
+      <details style="margin-top:10px"><summary style="cursor:pointer;font-size:13px;font-weight:600">📋 Cargar varios grupos de una vez</summary>
+        <div style="font-size:12px;color:var(--muted);margin:6px 0">Un grupo por línea. Pegá el nombre y, si querés, el link y la cantidad de miembros en cualquier orden (separados por <b>|</b> o tab, sirve pegar desde Excel/Sheets). Ej:<br>
+          <code>Búzios Comunidad | https://facebook.com/groups/buzios | 12500</code><br><code>Terapias holísticas Rio | 8.300</code><br>Si el grupo ya existe (mismo nombre o link) se actualizan sus datos.</div>
+        <textarea class="fi" id="fbgMasivo" rows="6" style="width:100%;font-family:monospace;font-size:12px" placeholder="Nombre del grupo | link | miembros | nota"></textarea>
+        <button class="btn btn-p btn-sm" style="margin-top:6px" onclick="fbgMasivoGuardar()">📋 Cargar grupos</button>
+      </details>
     </div>
     <div id="fbgLlegForm"></div>`;
 }
@@ -16347,7 +16385,7 @@ function _fbgDetalle(gid){
   return ev.map(x=>{const t=FBG_TIPOS[x.tipo]||{i:'•',l:''};
     return `<div style="display:flex;gap:8px;align-items:center;font-size:12px;padding:3px 0">
       <span style="color:var(--muted);width:78px">${x.f.split('-').reverse().join('/')}</span>
-      <span>${x.k==='c'?'💬 Comentario':'🙋 <b>'+E(x.nombre||'Persona')+'</b>'+(x.res?' · '+(FBG_RES[x.res]||''):'')}</span>
+      <span>${x.k==='c'?(()=>{const s=FBG_EST[_fbgEst(x)];return `<button class="btn btn-s btn-sm" style="padding:0 6px;border-color:${s.c};color:${s.c}" title="Tocá para cambiar el estado" onclick="fbgEstadoSig('${x.id}')">${s.i} ${s.l}</button>`;})()+' 💬 Publicación':'🙋 <b>'+E(x.nombre||'Persona')+'</b>'+(x.res?' · '+(FBG_RES[x.res]||''):'')}</span>
       <span style="color:var(--muted)">${t.i} ${t.l}${x.nota?' · '+E(x.nota):''}</span>
       ${x.k==='c'&&x.link?`<a href="${E(x.link)}" target="_blank" rel="noopener" class="btn btn-s btn-sm" style="padding:1px 7px;text-decoration:none">🔗 Ver publicación</a>`:''}
       <span style="margin-left:auto;display:flex;gap:4px">${x.k==='c'?`<button class="btn btn-s btn-sm" style="padding:1px 6px" title="${x.link?'Editar link / nota':'Agregar link'}" onclick="fbgComentar(null,null,'${x.id}')">${x.link?'✏️':'+🔗'}</button>`:''}
@@ -16363,6 +16401,7 @@ function fbgComentar(gid,tipo,cid){
     <div style="display:flex;gap:6px;flex-wrap:wrap">
       <input class="fi" id="fbgCLink" placeholder="Link de la publicación (opcional, pegalo desde Facebook)" value="${E(c?.link||'')}" style="flex:3;min-width:220px" onkeydown="if(event.key==='Enter')fbgComentarGuardar('${gid}','${c?c.id:''}')">
       <select class="fi" id="fbgCTipo" style="flex:2;min-width:170px">${Object.entries(FBG_TIPOS).map(([k,t])=>`<option value="${k}" ${k===tipo?'selected':''}>${t.i} ${t.l}</option>`).join('')}</select>
+      <select class="fi" id="fbgCEst" style="flex:1;min-width:140px">${Object.entries(FBG_EST).map(([k,s])=>`<option value="${k}" ${k===(c?_fbgEst(c):'publicada')?'selected':''}>${s.i} ${s.l}</option>`).join('')}</select>
       <input class="fi" type="date" id="fbgCF" value="${c?.f||_fbgHoy()}" style="width:150px">
       <input class="fi" id="fbgCNota" placeholder="Nota / seguimiento (reacciones, respuestas…)" value="${E(c?.nota||'')}" style="flex:3;min-width:200px">
       <button class="btn btn-p btn-sm" onclick="fbgComentarGuardar('${gid}','${c?c.id:''}')">💾 Guardar</button>
@@ -16373,11 +16412,19 @@ function fbgComentar(gid,tipo,cid){
 function fbgComentarGuardar(gid,cid){
   const v=id=>document.getElementById(id).value.trim();
   let link=v('fbgCLink');if(link&&!/^https?:\/\//i.test(link))link='https://'+link;
-  const datos={f:v('fbgCF')||_fbgHoy(),tipo:v('fbgCTipo'),link,nota:v('fbgCNota')};
+  const datos={f:v('fbgCF')||_fbgHoy(),tipo:v('fbgCTipo'),link,nota:v('fbgCNota'),estado:v('fbgCEst')||'publicada'};
   const c=cid?_fbg.comentarios.find(x=>x.id===cid):null;
   if(c)Object.assign(c,datos);else _fbg.comentarios.push({id:_fbgId('fc'),g:gid,...datos});
   const g=_fbg.grupos.find(x=>x.id===gid);_fbgAbierto=gid;
   _fbgGuardar(c?'✓ Publicación actualizada':'💬 +1 comentario en '+(g?.nombre||'el grupo'));
+}
+function fbgEstado(cid,est){
+  const c=_fbg.comentarios.find(x=>x.id===cid);if(!c)return;
+  c.estado=est;c.estadoF=_fbgHoy();_fbgGuardar(FBG_EST[est].i+' '+FBG_EST[est].l);
+}
+function fbgEstadoSig(cid){
+  const c=_fbg.comentarios.find(x=>x.id===cid);if(!c)return;
+  const ks=Object.keys(FBG_EST),i=ks.indexOf(_fbgEst(c));fbgEstado(cid,ks[(i+1)%ks.length]);
 }
 function fbgBorrarReg(k,id){
   const arr=k==='c'?_fbg.comentarios:_fbg.llegadas,i=arr.findIndex(x=>x.id===id);
@@ -16407,16 +16454,58 @@ function fbgGrupoEditar(gid){
   const g=_fbg.grupos.find(x=>x.id===gid);if(!g)return;
   document.getElementById('fbgEdId').value=g.id;document.getElementById('fbgNom').value=g.nombre||'';
   document.getElementById('fbgLink').value=g.link||'';document.getElementById('fbgNota').value=g.nota||'';
+  document.getElementById('fbgMiem').value=g.miembros??'';
   document.getElementById('fbgFormTit').textContent='✏️ Editar grupo';document.getElementById('fbgBorrarBtn').style.display='';
   document.getElementById('fbgNom').scrollIntoView({behavior:'smooth',block:'center'});
 }
 function fbgGrupoGuardar(){
   const v=id=>document.getElementById(id).value.trim(),id=v('fbgEdId'),nombre=v('fbgNom');
   if(!nombre){toast('Poné el nombre del grupo','err');return;}
-  const g=_fbg.grupos.find(x=>x.id===id);
+  let g=_fbg.grupos.find(x=>x.id===id);const m=v('fbgMiem');
   if(g)Object.assign(g,{nombre,link:v('fbgLink'),nota:v('fbgNota')});
-  else _fbg.grupos.push({id:_fbgId('fg'),nombre,link:v('fbgLink'),nota:v('fbgNota')});
-  _fbgGuardar(g?'✓ Grupo actualizado':'✓ Grupo sumado');
+  else{g={id:_fbgId('fg'),nombre,link:v('fbgLink'),nota:v('fbgNota')};_fbg.grupos.push(g);}
+  if(m!==''&&+m!==+g.miembros)_fbgSetMiembros(g,+m);
+  _fbgGuardar(id?'✓ Grupo actualizado':'✓ Grupo sumado');
+}
+/* Miembros: dato manual (Facebook no deja leer grupos por API desde 2024). Guarda historial {f,n} para ver crecimiento. */
+function _fbgSetMiembros(g,n){
+  const f=_fbgHoy();g.miembros=n;g.miembrosF=f;g.miembrosHist=(g.miembrosHist||[]).filter(h=>h.f!==f);g.miembrosHist.push({f,n});
+}
+function fbgMiembros(gid){
+  const g=_fbg.grupos.find(x=>x.id===gid);if(!g)return;
+  const r=prompt('¿Cuántos miembros tiene "'+g.nombre+'" hoy?\n(lo ves debajo del nombre del grupo en Facebook)',g.miembros??'');
+  if(r==null)return;const n=parseInt(String(r).replace(/[^\d]/g,''),10);
+  if(isNaN(n)){toast('Poné solo el número','err');return;}
+  _fbgSetMiembros(g,n);_fbgGuardar('👥 Miembros actualizados');
+}
+/* Carga masiva (pedido 03/12): una línea por grupo; detecta link (http/facebook.com) y miembros (número) en cualquier columna; el resto: 1ª = nombre, siguientes = nota. */
+function fbgMasivoGuardar(){
+  const txt=document.getElementById('fbgMasivo').value;let nuevos=0,act=0;
+  const norm=s=>String(s||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/\s+/g,' ').trim();
+  const normL=s=>String(s||'').toLowerCase().replace(/^https?:\/\/(www\.|m\.)?/,'').replace(/\/+$/,'');
+  txt.split(/\r?\n/).forEach(lin=>{
+    if(!lin.trim())return;
+    const partes=lin.split(/\t|\|/).map(s=>s.trim()).filter(Boolean);
+    let link='',miem=null;const resto=[];
+    partes.forEach(p=>{
+      if(!link&&/(https?:\/\/|facebook\.com|fb\.com)/i.test(p)){link=/^https?:\/\//i.test(p)?p:'https://'+p;}
+      else if(miem==null&&/^[\d.,\s]+(k|mil)?$/i.test(p)&&/\d/.test(p)){let n=parseFloat(p.replace(/[.\s]/g,'').replace(',','.'));if(/k|mil/i.test(p))n*=1000;miem=Math.round(n);}
+      else resto.push(p);
+    });
+    const nombre=resto.shift()||'';const nota=resto.join(' · ');
+    if(!nombre&&!link)return;
+    let g=_fbg.grupos.find(x=>(nombre&&norm(x.nombre)===norm(nombre))||(link&&x.link&&normL(x.link)===normL(link)));
+    if(g){if(nombre&&(!g.nombre||/^https?:\/\//i.test(g.nombre)))g.nombre=nombre;if(link)g.link=link;if(nota)g.nota=nota;act++;}
+    else{g={id:_fbgId('fg'),nombre:nombre||link,link,nota};_fbg.grupos.push(g);nuevos++;}
+    if(miem!=null&&miem!==+g.miembros)_fbgSetMiembros(g,miem);
+  });
+  if(!nuevos&&!act){toast('No encontré grupos en el texto','err');return;}
+  _fbgGuardar('📋 '+nuevos+' grupo'+(nuevos===1?'':'s')+' nuevo'+(nuevos===1?'':'s')+(act?' · '+act+' actualizado'+(act===1?'':'s'):''));
+}
+function fbgMetaDia(){
+  const r=prompt('¿Cuántos comentarios por día querés hacer en grupos?',_fbg.metaDia||10);
+  if(r==null)return;const n=parseInt(r,10);if(!(n>0)){toast('Poné un número mayor a 0','err');return;}
+  _fbg.metaDia=n;_fbgGuardar('🎯 Meta diaria: '+n);
 }
 function fbgGrupoBorrar(){
   const id=document.getElementById('fbgEdId').value,g=_fbg.grupos.find(x=>x.id===id);if(!g)return;
@@ -16424,6 +16513,125 @@ function fbgGrupoBorrar(){
   if(!confirm('¿Borrar el grupo "'+g.nombre+'"'+(n?' y sus '+n+' registros':'')+'?'))return;
   _fbg.grupos=_fbg.grupos.filter(x=>x.id!==id);_fbg.comentarios=_fbg.comentarios.filter(c=>c.g!==id);_fbg.llegadas=_fbg.llegadas.filter(x=>x.g!==id);
   _fbgGuardar('Grupo borrado');
+}
+
+/* ══════════ ESTRATEGIA · 🔴 Lives (pedido 03/12/2026) ══════════
+   Registro de transmisiones en vivo en cualquier plataforma (TikTok, Instagram, YouTube, Facebook…). Datos a mano
+   (las APIs no dan métricas de lives de cuentas personales). configuracion id 'cfg_lives' {lives:[{id,estado,f,hora,plat,tema,
+   min,espect,pico,seg,coment,consultas,agendaron,link,nota}]}. estado: 'programado' | 'hecho'. */
+const LIV_ID='cfg_lives';
+const LIV_PLAT={tiktok:{l:'TikTok',i:'🎵',c:'#E0457B'},instagram:{l:'Instagram',i:'📸',c:'#C13584'},youtube:{l:'YouTube',i:'▶️',c:'#E05555'},facebook:{l:'Facebook',i:'📘',c:'#4A78D0'},otro:{l:'Otra',i:'📡',c:'#888'}};
+const LIV_NUM=[['min','Duración (min)'],['espect','Espectadores'],['pico','Pico en simultáneo'],['seg','Seguidores nuevos'],['coment','Comentarios'],['consultas','Te escribieron'],['agendaron','Agendaron']];
+let _liv=null,_livBase=null,_livPer='mes',_livEd=null;
+async function _livCargar(){
+  if(_liv)return _liv;
+  try{const {data}=await _sb.from('configuracion').select('data').eq('id',LIV_ID).maybeSingle();_liv={lives:data?.data?.lives||[]};}
+  catch(e){_liv={lives:[]};}
+  _livBase=JSON.parse(JSON.stringify(_liv));return _liv;
+}
+async function _livGuardar(msg){
+  let lista=_liv.lives;
+  try{const {data}=await _sb.from('configuracion').select('data').eq('id',LIV_ID).maybeSingle();
+    if(Array.isArray(data?.data?.lives))lista=mezclarLista(_livBase.lives,_liv.lives,data.data.lives);}catch(e){}
+  const {error}=await _sb.from('configuracion').upsert({id:LIV_ID,data:{lives:lista,actualizado:new Date().toISOString()},updated_at:new Date().toISOString()});
+  if(error){toast('⚠️ No se pudo guardar: '+error.message,'err');return false;}
+  _liv={lives:lista};_livBase=JSON.parse(JSON.stringify(_liv));if(msg)toast(msg);renderLives();return true;
+}
+const _livHoy=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');};
+function _livEnPer(f){
+  if(_livPer==='todo')return true;const h=_livHoy();
+  if(_livPer==='mes')return String(f).slice(0,7)===h.slice(0,7);
+  const d=new Date();d.setDate(d.getDate()-(_livPer==='7'?6:29));
+  return f>=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+}
+async function renderLives(){
+  const el=document.getElementById('estLives');if(!el)return;
+  if(!_liv)el.innerHTML='<div style="text-align:center;padding:30px;color:var(--muted);font-size:13px">Cargando lives…</div>';
+  await _livCargar();
+  const E=_estE,hoy=_livHoy(),todos=_liv.lives;
+  const hechos=todos.filter(l=>l.estado!=='programado'&&_livEnPer(l.f)).sort((a,b)=>(b.f+(b.hora||'')).localeCompare(a.f+(a.hora||'')));
+  const prog=todos.filter(l=>l.estado==='programado').sort((a,b)=>(a.f+(a.hora||'')).localeCompare(b.f+(b.hora||'')));
+  const S=(arr,k)=>arr.reduce((s,l)=>s+(+l[k]||0),0);
+  const card=(n,l,c)=>`<div class="card" style="padding:12px 14px;flex:1;min-width:120px"><div style="font-size:22px;font-weight:700;color:${c}">${n}</div><div style="font-size:11px;color:var(--muted)">${l}</div></div>`;
+  const mins=S(hechos,'min'),horas=mins>=60?Math.floor(mins/60)+' h '+(mins%60?mins%60+' min':''):mins+' min';
+  const picoMax=hechos.reduce((m,l)=>Math.max(m,+l.pico||0),0);
+  const porPlat=Object.entries(LIV_PLAT).map(([k,p])=>{const a=hechos.filter(l=>l.plat===k);if(!a.length)return '';
+    return `<div class="card" style="padding:10px 12px;flex:1;min-width:180px;border-left:3px solid ${p.c}"><div style="font-weight:700;font-size:13px">${p.i} ${p.l} · ${a.length} live${a.length===1?'':'s'}</div>
+      <div style="font-size:11.5px;color:var(--muted);margin-top:4px">👀 ${Math.round(S(a,'espect')/a.length)} espect. promedio · ➕ ${S(a,'seg')} seguidores · 💬 ${S(a,'consultas')} te escribieron · 📅 ${S(a,'agendaron')} agendaron</div></div>`;}).join('');
+  const mejor=hechos.slice().sort((a,b)=>(+b.espect||0)-(+a.espect||0))[0];
+  const fF=f=>f?f.split('-').reverse().join('/'):'';
+  const fila=l=>{const p=LIV_PLAT[l.plat]||LIV_PLAT.otro;
+    return `<tr style="border-top:1px solid var(--border)">
+      <td style="padding:7px 6px;white-space:nowrap;font-size:12px">${fF(l.f)}${l.hora?'<div style="color:var(--muted);font-size:11px">'+E(l.hora)+'</div>':''}</td>
+      <td style="padding:7px 6px;white-space:nowrap"><span style="color:${p.c}">${p.i}</span> ${p.l}</td>
+      <td style="padding:7px 6px;min-width:160px"><b>${E(l.tema||'—')}</b>${l.nota?'<div style="font-size:11px;color:var(--muted)">'+E(l.nota)+'</div>':''}</td>
+      ${['min','espect','pico','seg','coment','consultas','agendaron'].map(k=>`<td style="padding:7px 6px;text-align:center;${k==='agendaron'&&+l[k]?'color:#3DAA6A;font-weight:700':''}">${l[k]!==''&&l[k]!=null?E(l[k]):'—'}</td>`).join('')}
+      <td style="padding:7px 6px;white-space:nowrap">${l.link?`<a href="${E(l.link)}" target="_blank" rel="noopener" class="btn btn-s btn-sm" style="padding:1px 7px;text-decoration:none">🔗</a> `:''}<button class="btn btn-s btn-sm" style="padding:1px 7px" onclick="_livEd='${l.id}';renderLives()">✏️</button></td></tr>`;};
+  el.innerHTML=`
+    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:12px">
+      <div style="font-size:15px;font-weight:700">🔴 Mis lives</div>
+      <div style="display:flex;gap:4px;flex-wrap:wrap">${[['7','7 días'],['30','30 días'],['mes','Este mes'],['todo','Todo']].map(([k,l])=>`<button class="tab-btn ${_livPer===k?'active':''}" onclick="_livPer='${k}';renderLives()">${l}</button>`).join('')}
+        <button class="btn btn-p btn-sm" onclick="_livEd='nuevo';renderLives()">+ Nuevo live</button></div>
+    </div>
+    ${_livEd?_livFormHtml():''}
+    ${prog.length?`<div class="card" style="padding:10px 14px;margin-bottom:10px;border:1px solid #E05555">
+      <div style="font-weight:700;font-size:13px;margin-bottom:6px">📅 Próximos lives programados</div>
+      ${prog.map(l=>{const p=LIV_PLAT[l.plat]||LIV_PLAT.otro,pas=l.f<hoy;return `<div style="display:flex;gap:8px;align-items:center;font-size:12.5px;padding:3px 0;flex-wrap:wrap">
+        <span style="width:110px;${pas?'color:#D4863A':''}">${l.f===hoy?'<b>HOY</b>':fF(l.f)} ${E(l.hora||'')}</span><span>${p.i} ${p.l}</span><b>${E(l.tema||'')}</b>
+        <span style="margin-left:auto;display:flex;gap:4px"><button class="btn btn-s btn-sm" style="padding:1px 8px;border-color:#3DAA6A" onclick="_livEd='${l.id}';_livHecho=true;renderLives()">✅ Lo hice → cargar números</button>
+        <button class="btn btn-s btn-sm" style="padding:1px 7px" onclick="_livEd='${l.id}';renderLives()">✏️</button></span></div>`;}).join('')}</div>`:''}
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">
+      ${card(hechos.length,'lives hechos','#E05555')}${card(mins?horas:'—','en vivo','#C9A84C')}${card(S(hechos,'espect'),'espectadores','#5B9BD5')}${card(picoMax||'—','mejor pico','#9B82D4')}${card(S(hechos,'seg'),'seguidores nuevos','#E0457B')}${card(S(hechos,'consultas'),'te escribieron','#D4863A')}${card(S(hechos,'agendaron'),'agendaron','#3DAA6A')}
+    </div>
+    ${porPlat?`<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">${porPlat}</div>`:''}
+    ${mejor&&+mejor.espect?`<div style="font-size:12px;color:var(--muted);margin-bottom:10px">🏆 Live con más espectadores: <b style="color:var(--text)">${E(mejor.tema||'sin tema')}</b> (${(LIV_PLAT[mejor.plat]||LIV_PLAT.otro).l}, ${fF(mejor.f)}${mejor.hora?' '+E(mejor.hora):''}) · ${mejor.espect} espectadores</div>`:''}
+    <div class="card" style="padding:6px;overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:13px">
+      <thead><tr style="font-size:11px;color:var(--muted);text-align:left"><th style="padding:6px">Fecha</th><th style="padding:6px">Plataforma</th><th style="padding:6px">Tema</th><th style="padding:6px;text-align:center">Min</th><th style="padding:6px;text-align:center">👀 Espect.</th><th style="padding:6px;text-align:center">Pico</th><th style="padding:6px;text-align:center">➕ Seg.</th><th style="padding:6px;text-align:center">💬 Com.</th><th style="padding:6px;text-align:center">✉️ Escrib.</th><th style="padding:6px;text-align:center">📅 Agend.</th><th></th></tr></thead>
+      <tbody>${hechos.map(fila).join('')||'<tr><td colspan="11" style="padding:20px;text-align:center;color:var(--muted)">Sin lives en este período. Tocá «+ Nuevo live» para cargar uno (o programarlo).</td></tr>'}</tbody>
+    </table></div>
+    <div style="font-size:11.5px;color:var(--muted);margin-top:8px">Los números los ves al terminar el live (TikTok: resumen del LIVE · Instagram: Estadísticas del vivo). Las plataformas no dejan traerlos solos.</div>`;
+}
+let _livHecho=false;
+function _livFormHtml(){
+  const E=_estE,nuevo=_livEd==='nuevo',l=nuevo?{estado:'hecho',f:_livHoy(),plat:'tiktok'}:(_liv.lives.find(x=>x.id===_livEd)||{});
+  const est=_livHecho?'hecho':(l.estado||'hecho');
+  const CT='height:32px;font-size:12.5px;padding:0 8px;background:var(--card);color:var(--text);border:1px solid var(--border);border-radius:6px;box-sizing:border-box;width:100%';
+  const fg=(lb,h)=>`<label style="display:flex;flex-direction:column;gap:3px;font-size:10.5px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.3px">${lb}${h}</label>`;
+  return `<div class="card" id="livForm" style="padding:12px 14px;margin-bottom:12px;border:1px solid var(--gold)">
+    <div style="font-weight:700;font-size:13px;margin-bottom:8px">${nuevo?'+ Nuevo live':'✏️ Editar live'}</div>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,140px),1fr));gap:8px">
+      ${fg('Estado',`<select id="livEst" style="${CT}" onchange="document.getElementById('livNums').style.display=this.value==='hecho'?'grid':'none'"><option value="hecho" ${est==='hecho'?'selected':''}>✅ Ya lo hice</option><option value="programado" ${est==='programado'?'selected':''}>📅 Programado</option></select>`)}
+      ${fg('Plataforma',`<select id="livPlat" style="${CT}">${Object.entries(LIV_PLAT).map(([k,p])=>`<option value="${k}" ${l.plat===k?'selected':''}>${p.i} ${p.l}</option>`).join('')}</select>`)}
+      ${fg('Fecha',`<input id="livF" type="date" value="${E(l.f||_livHoy())}" style="${CT}">`)}
+      ${fg('Hora',`<input id="livHora" type="time" value="${E(l.hora||'')}" style="${CT}">`)}
+    </div>
+    <div style="display:grid;grid-template-columns:2fr 1fr;gap:8px;margin-top:8px">
+      ${fg('Tema',`<input id="livTema" value="${E(l.tema||'')}" placeholder="ej. Preguntas para el cuerpo, Barras en vivo…" style="${CT}">`)}
+      ${fg('Link (opcional)',`<input id="livLink" value="${E(l.link||'')}" placeholder="link de la grabación o del perfil" style="${CT}">`)}
+    </div>
+    <div id="livNums" style="display:${est==='hecho'?'grid':'none'};grid-template-columns:repeat(auto-fit,minmax(min(100%,110px),1fr));gap:8px;margin-top:8px">
+      ${LIV_NUM.map(([k,lb])=>fg(lb,`<input id="livN_${k}" type="number" min="0" value="${E(l[k]??'')}" style="${CT}">`)).join('')}
+    </div>
+    <div style="margin-top:8px">${fg('Nota (qué funcionó, quién entró…)',`<input id="livNota" value="${E(l.nota||'')}" style="${CT}">`)}</div>
+    <div style="display:flex;gap:6px;margin-top:10px">
+      <button class="btn btn-p btn-sm" onclick="_livGuardarForm()">💾 Guardar</button>
+      <button class="btn btn-s btn-sm" onclick="_livEd=null;_livHecho=false;renderLives()">Cancelar</button>
+      ${nuevo?'':`<button class="btn btn-s btn-sm" style="margin-left:auto;border-color:#E05555;color:#E05555" onclick="_livBorrar('${l.id}')">🗑 Borrar</button>`}
+    </div></div>`;
+}
+function _livGuardarForm(){
+  const v=id=>(document.getElementById(id)?.value||'').trim();
+  let link=v('livLink');if(link&&!/^https?:\/\//i.test(link))link='https://'+link;
+  const d={estado:v('livEst'),plat:v('livPlat'),f:v('livF')||_livHoy(),hora:v('livHora'),tema:v('livTema'),link,nota:v('livNota')};
+  LIV_NUM.forEach(([k])=>{const x=v('livN_'+k);d[k]=x===''?'':+x;});
+  if(_livEd==='nuevo')_liv.lives.push({id:'lv'+Date.now().toString(36),...d});
+  else{const l=_liv.lives.find(x=>x.id===_livEd);if(l)Object.assign(l,d);}
+  _livEd=null;_livHecho=false;
+  _livGuardar(d.estado==='programado'?'📅 Live programado':'🔴 Live guardado');
+}
+function _livBorrar(id){
+  const l=_liv.lives.find(x=>x.id===id);if(!l||!confirm('¿Borrar este live?'))return;
+  _liv.lives=_liv.lives.filter(x=>x.id!==id);_livEd=null;_livGuardar('Live borrado');
 }
 
 /* ══════════ ESTRATEGIA · 🏨 Aliados (ruta de los 60 lugares) ══════════
@@ -16435,6 +16643,11 @@ const ALI_DEF=[{"id":"al01","ciudad":"Arraial do Cabo","estrellas":4,"nombre":"S
 const ALI_NIVEL={anfitrion:{l:'Anfitrión',c:'#C9A84C'},sede:{l:'Sede',c:'#9B82D4'},recomendador:{l:'Recomendador',c:'#5B9BD5'},intercambio:{l:'Intercambio',c:'#3DAA6A'}};
 const ALI_ESTADO={pendiente:{l:'Pendiente',c:'#7A7260',i:'⚪'},visitado:{l:'Visitado',c:'#5B9BD5',i:'🔵'},conversacion:{l:'En conversación',c:'#D4863A',i:'🟠'},aliado:{l:'Aliado activo',c:'#3DAA6A',i:'🟢'},descartado:{l:'Descartado',c:'#E05555',i:'🔴'}};
 let _aliEdit=null;
+/* Envíos y preparación por lugar (pedido 03/12): a.envios=[{id,f,que,nota}] lo que se le mandó/llevó;
+   a.preparar=[{id,t,ok}] lo que hay que preparar para ese lugar. Selección múltiple para descartar/eliminar varios. */
+const ALI_ENVIO={mensaje:'💬 Mensaje WhatsApp/IG',propuesta:'📄 Propuesta',flyer:'🖼 Flyers / QR',landing:'🔗 Link de su landing',visita:'🚶 Visita con material',regalo:'🎁 Sesión de regalo',otro:'📦 Otro'};
+const ALI_PREP_DEF=['Propuesta según su nivel','Flyers con su QR','Landing propia activada','Mensaje de presentación'];
+let _aliSel=new Set(),_aliPanel=null,_aliVerDesc=false;
 /* Aliados en 3 pestañas: 📋 Lugares (tabla, filtros, alta/edición, 🔗 landing) · 🗺️ Mapa · 🟢 Activos */
 let _aliVista='lugares';
 function _aliIrVista(v){
@@ -16482,7 +16695,8 @@ async function renderAliadosRuta(){
   const igUrl=ig=>{const m=String(ig||'').match(/@([\w.]+)/);return m?'https://instagram.com/'+m[1]:'';};
   const ORD={estrellas:a=>a.estrellas,nombre:a=>a.nombre,ciudad:a=>a.ciudad+' '+(a.barrio||''),nivel:a=>ALI_NIVEL[a.nivel]?.l||'',
     estado:a=>Object.keys(ALI_ESTADO).indexOf(a.estado),notas:a=>(a.notas||'').toLowerCase()};
-  const L=_ali.filter(a=>(!f.ciudad||a.ciudad===f.ciudad)&&(!f.nivel||a.nivel===f.nivel)&&(!f.estado||a.estado===f.estado)
+  const nDesc=_ali.filter(a=>a.estado==='descartado').length;
+  const L=_ali.filter(a=>(f.estado==='descartado'||_aliVerDesc||a.estado!=='descartado')&&(!f.ciudad||a.ciudad===f.ciudad)&&(!f.nivel||a.nivel===f.nivel)&&(!f.estado||a.estado===f.estado)
     &&(!f.est||a.estrellas===+f.est)&&(!f.notas||(f.notas==='con'?!!(a.notas||'').trim():!(a.notas||'').trim()))
     &&(!f.zona||(a.ciudad+'|'+(a.barrio||'Sin barrio'))===f.zona)
     &&(!f.contacto||(f.contacto==='wa'?!!wa(a.tel):f.contacto==='ig'?!!igUrl(a.ig):!(a.tel||'').trim()&&!(a.ig||'').trim()))
@@ -16514,6 +16728,7 @@ async function renderAliadosRuta(){
       <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px;padding-top:10px;border-top:1px solid var(--border)">
         <span style="font-size:12.5px"><b style="color:var(--gl)">${L.length}</b> <span style="color:var(--muted)">de ${_ali.length} lugares · tocá un título de la tabla para ordenar</span></span>
         ${hayF?`<button class="btn btn-s btn-sm" onclick="_aliF={ciudad:'',nivel:'',estado:'',q:'',est:'',notas:'',zona:'',contacto:''};renderAliadosRuta()">✕ Limpiar filtros</button>`:''}
+        ${nDesc&&f.estado!=='descartado'?`<label style="font-size:12px;color:var(--muted);cursor:pointer"><input type="checkbox" ${_aliVerDesc?'checked':''} onchange="_aliVerDesc=this.checked;renderAliadosRuta()"> Mostrar los ${nDesc} 🔴 que no van</label>`:''}
         <button class="btn btn-p btn-sm" style="margin-left:auto" onclick="_aliEdit='nuevo';renderAliadosRuta();setTimeout(()=>document.getElementById('aliFNom')?.focus(),50)">+ Nuevo lugar</button>
       </div>
     </div>
@@ -16526,9 +16741,16 @@ async function renderAliadosRuta(){
       <span>· borde punteado = ubicación aproximada (centro del barrio)</span>
       <span>· tocá un punto para ver el lugar · para corregir una ubicación: 📍 en la pestaña Lugares</span>
     </div>`}
+    ${_aliVista==='mapa'||!_aliSel.size?'':`<div style="position:sticky;top:0;z-index:5;display:flex;flex-wrap:wrap;gap:8px;align-items:center;background:var(--card2);border:1px solid var(--gold);border-radius:10px;padding:8px 12px;margin-bottom:8px">
+      <b style="font-size:13px">${_aliSel.size} seleccionado${_aliSel.size===1?'':'s'}</b>
+      <button class="btn btn-s btn-sm" onclick="_aliMasivo('descartado')">🔴 No van (descartar)</button>
+      <button class="btn btn-s btn-sm" onclick="_aliMasivo('pendiente')">⚪ Vuelven a pendiente</button>
+      <span style="display:inline-flex;gap:4px;align-items:center"><select id="aliMasEnv" style="height:28px;font-size:12px;padding:0 6px;background:var(--card);color:var(--text);border:1px solid var(--border);border-radius:6px">${Object.entries(ALI_ENVIO).map(([k,l])=>`<option value="${k}">${l}</option>`).join('')}</select><button class="btn btn-s btn-sm" onclick="_aliMasivo('envio')">📨 Registrar envío a todos</button></span>
+      <button class="btn btn-s btn-sm" style="border-color:#E05555;color:#E05555" onclick="_aliMasivo('borrar')">🗑 Eliminar</button>
+      <button class="btn btn-s btn-sm" style="margin-left:auto" onclick="_aliSel.clear();renderAliadosRuta()">✕ Quitar selección</button></div>`}
     ${_aliVista==='mapa'?'':`<div style="overflow-x:auto"><table>
-      <thead><tr>${th('estrellas','★')}${th('nombre','Lugar')}${th('ciudad','Ciudad · barrio')}${th('nivel','Nivel')}<th>Contacto</th>${th('estado','Estado')}${th('notas','Notas')}<th></th></tr>
-      <tr style="background:rgba(201,168,76,.04)">
+      <thead><tr><th style="width:26px"><input type="checkbox" title="Seleccionar todos los que se ven" ${L.length&&L.every(a=>_aliSel.has(a.id))?'checked':''} onchange="${'['+L.map(a=>`'${a.id}'`).join(',')+']'}.forEach(i=>this.checked?_aliSel.add(i):_aliSel.delete(i));renderAliadosRuta()"></th>${th('estrellas','★')}${th('nombre','Lugar')}${th('ciudad','Ciudad · barrio')}${th('nivel','Nivel')}<th>Contacto</th>${th('estado','Estado')}${th('notas','Notas')}<th></th></tr>
+      <tr style="background:rgba(201,168,76,.04)"><th></th>
         <th style="min-width:70px">${fs('est',f.est,[['5','★★★★★'],['4','★★★★'],['3','★★★'],['2','★★'],['1','★']],'Todas')}</th>
         <th><input value="${E(f.q)}" placeholder="🔎 Buscar…" oninput="_aliF.q=this.value;clearTimeout(window._aliT);window._aliT=setTimeout(()=>{renderAliadosRuta();setTimeout(()=>{const x=document.getElementById('aliBuscarT');if(x){x.focus();x.setSelectionRange(x.value.length,x.value.length);}},0);},400)" id="aliBuscarT" style="width:100%;height:28px;padding:0 8px;font-size:11.5px;background:${f.q?'rgba(201,168,76,.15)':'var(--card)'};color:var(--text);border:1px solid ${f.q?'var(--gold)':'var(--border)'};border-radius:6px"></th>
         <th style="min-width:170px">${fs('zona',f.zona,zonas.map(z=>{const [c,b]=z.split('|');return[z,(f.ciudad?'':c.replace('Arraial do Cabo','Arraial')+' · ')+b];}),'📍 Todas las zonas')}</th>
@@ -16538,19 +16760,26 @@ async function renderAliadosRuta(){
         <th>${fs('notas',f.notas,[['con','📝 Con notas'],['sin','Sin notas']],'Todas')}</th>
         <th>${hayF?`<button class="btn btn-s btn-sm" title="Limpiar filtros" onclick="_aliF={ciudad:'',nivel:'',estado:'',q:'',est:'',notas:'',zona:'',contacto:''};renderAliadosRuta()">✕</button>`:''}</th>
       </tr></thead>
-      <tbody>${L.map(a=>{const w=wa(a.tel),ig=igUrl(a.ig);return`<tr>
+      <tbody>${L.map(a=>{const w=wa(a.tel),ig=igUrl(a.ig);
+        const env=a.envios||[],ult=env.map(x=>x.f).sort().pop(),prep=a.preparar||[],pOk=prep.filter(p=>p.ok).length;
+        const dUlt=ult?Math.round((new Date(new Date().toISOString().slice(0,10))-new Date(ult))/864e5):null;
+        const resumen=(env.length||prep.length)?`<div style="font-size:10.5px;margin-top:2px;cursor:pointer" onclick="_aliPanel=_aliPanel==='${a.id}'?null:'${a.id}';renderAliadosRuta()">${env.length?`<span style="color:#5B9BD5">📨 ${env.length} envío${env.length===1?'':'s'} · último ${dUlt===0?'hoy':'hace '+dUlt+' d'}</span>`:''}${prep.length?` <span style="color:${pOk===prep.length?'#3DAA6A':'#D4863A'}">📋 ${pOk}/${prep.length} preparado</span>`:''}</div>`:'';
+        const abierto=_aliPanel===a.id;
+        return`<tr style="${a.estado==='descartado'?'opacity:.5':''}${_aliSel.has(a.id)?';background:rgba(201,168,76,.08)':''}">
+        <td><input type="checkbox" ${_aliSel.has(a.id)?'checked':''} onchange="this.checked?_aliSel.add('${a.id}'):_aliSel.delete('${a.id}');renderAliadosRuta()"></td>
         <td style="white-space:nowrap;color:var(--gold)">${'★'.repeat(a.estrellas)}</td>
-        <td style="min-width:180px"><b style="cursor:pointer" onclick="_aliCentrar('${a.id}')">${E(a.nombre)}</b>${a.landing?.slug?` <span title="${a.landing.activa?'Landing publicada':'Landing apagada'}" style="font-size:10px;padding:1px 7px;border-radius:9px;cursor:pointer;border:1px solid ${a.landing.activa?'#3DAA6A':'var(--border)'};color:${a.landing.activa?'#5DD89A':'var(--muted)'}" onclick="_aliAbrirLanding('${a.id}')">🔗 landing${a.landing.activa?'':' · apagada'}</span>`:''}${a.ruta?`<div style="font-size:10.5px;color:var(--gl)">🚶 Ruta 19/11: ${E(a.ruta)}</div>`:''}${a.nota?`<div style="font-size:10.5px;color:var(--muted)">${E(a.nota)}</div>`:''}</td>
+        <td style="min-width:180px"><b style="cursor:pointer" onclick="_aliCentrar('${a.id}')">${E(a.nombre)}</b>${a.landing?.slug?` <span title="${a.landing.activa?'Landing publicada':'Landing apagada'}" style="font-size:10px;padding:1px 7px;border-radius:9px;cursor:pointer;border:1px solid ${a.landing.activa?'#3DAA6A':'var(--border)'};color:${a.landing.activa?'#5DD89A':'var(--muted)'}" onclick="_aliAbrirLanding('${a.id}')">🔗 landing${a.landing.activa?'':' · apagada'}</span>`:''}${a.ruta?`<div style="font-size:10.5px;color:var(--gl)">🚶 Ruta 19/11: ${E(a.ruta)}</div>`:''}${a.nota?`<div style="font-size:10.5px;color:var(--muted)">${E(a.nota)}</div>`:''}${resumen}</td>
         <td style="font-size:12px">${E(a.ciudad)}<div style="font-size:11px;color:var(--muted)">${E(a.barrio||'—')}${a.aprox?' · 📍 aprox.':''}</div></td>
         <td><span style="font-size:11px;padding:2px 8px;border-radius:10px;border:1px solid ${ALI_NIVEL[a.nivel]?.c};color:${ALI_NIVEL[a.nivel]?.c}">${ALI_NIVEL[a.nivel]?.l||a.nivel}</span></td>
         <td style="font-size:11.5px;white-space:nowrap">${a.tel?E(a.tel).slice(0,32):'—'}<div style="display:flex;gap:6px;margin-top:3px">${w?`<a href="${w}" target="_blank" title="WhatsApp">💬</a>`:''}${ig?`<a href="${ig}" target="_blank" title="Instagram">📸</a>`:''}${a.web?`<a href="https://${E(a.web.replace(/\s.*$/,''))}" target="_blank" title="Web">🌐</a>`:''}<a href="${gm(a)}" target="_blank" title="Buscar en Google Maps">🗺️</a></div></td>
         <td style="background:${(ALI_ESTADO[a.estado]||ALI_ESTADO.pendiente).c}26;border-left:3px solid ${(ALI_ESTADO[a.estado]||ALI_ESTADO.pendiente).c}"><select onchange="_aliSet('${a.id}','estado',this.value)" style="padding:4px 6px;font-size:12px;width:auto;font-weight:700;background:var(--card);color:var(--text);border-color:${ALI_ESTADO[a.estado]?.c}">${Object.entries(ALI_ESTADO).map(([k,v])=>`<option value="${k}" ${a.estado===k?'selected':''}>${v.i} ${v.l}</option>`).join('')}</select></td>
         <td style="background:rgba(201,168,76,.10)"><input value="${E(a.notas||'')}" placeholder="📝 Notas de la visita…" onchange="_aliSet('${a.id}','notas',this.value)" style="padding:4px 6px;font-size:12px;min-width:170px;background:rgba(201,168,76,.06);border-color:rgba(201,168,76,.35);color:var(--text)"></td>
-        <td style="white-space:nowrap"><button class="btn btn-s btn-sm" title="Ubicar en el mapa" onclick="_aliUbicando='${a.id}';_aliIrVista('mapa')">📍</button>
+        <td style="white-space:nowrap"><button class="btn btn-s btn-sm" title="Envíos y qué preparar" style="${abierto?'border-color:var(--gold)':''}" onclick="_aliPanel=${abierto?'null':`'${a.id}'`};renderAliadosRuta()">📨</button>
+          <button class="btn btn-s btn-sm" title="Ubicar en el mapa" onclick="_aliUbicando='${a.id}';_aliIrVista('mapa')">📍</button>
           <button class="btn btn-s btn-sm" title="Landing y QR para sus huéspedes" onclick="_aliAbrirLanding('${a.id}')">🔗</button>
           <button class="btn btn-s btn-sm" title="Editar" onclick="_aliEdit='${a.id}';renderAliadosRuta();document.getElementById('aliForm')?.scrollIntoView({behavior:'smooth',block:'center'})">✏️</button>
           <button class="btn btn-s btn-sm" title="Eliminar" onclick="_aliBorrar('${a.id}')">🗑</button></td>
-      </tr>`;}).join('')}</tbody></table></div>`}`;
+      </tr>${abierto?`<tr><td colspan="9" style="padding:8px 12px 14px;background:rgba(91,155,213,.05)">${_aliPanelHtml(a)}</td></tr>`:''}`;}).join('')}</tbody></table></div>`}`;
   setTimeout(()=>{_aliPintarMapa(L);if(_aliLand)_aliLandPintar();},0);
 }
 function _aliPintarMapa(L){
@@ -16624,6 +16853,67 @@ async function _aliBorrar(id){
   if(!confirm('¿Eliminar «'+a.nombre+'» de la lista de aliados? No se puede deshacer.'))return;
   _ali=_ali.filter(x=>x.id!==id);
   if(await _aliGuardar('🗑 Eliminado: '+a.nombre)){_estMetasAuto=null;renderAliadosRuta();}
+}
+const _aliHoy=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');};
+const _aliNid=p=>p+Date.now().toString(36)+Math.random().toString(36).slice(2,5);
+function _aliPanelHtml(a){
+  const E=_estE,env=(a.envios||[]).slice().sort((x,y)=>y.f.localeCompare(x.f)),prep=a.preparar||[];
+  const CT='height:30px;font-size:12px;padding:0 8px;background:var(--card);color:var(--text);border:1px solid var(--border);border-radius:6px';
+  return `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:16px">
+    <div>
+      <div style="font-weight:700;font-size:13px;margin-bottom:6px">📨 Lo que le enviaste</div>
+      ${env.length?env.map(x=>`<div style="display:flex;gap:8px;align-items:center;font-size:12px;padding:3px 0;border-bottom:1px solid var(--border)">
+        <span style="color:var(--muted);width:72px">${x.f.split('-').reverse().join('/')}</span><span>${ALI_ENVIO[x.que]||E(x.que)}</span>
+        <span style="color:var(--muted);flex:1">${E(x.nota||'')}</span>
+        <button class="btn btn-s btn-sm" style="padding:0 6px" onclick="_aliEnvioBorrar('${a.id}','${x.id}')">✕</button></div>`).join(''):'<div style="font-size:12px;color:var(--muted)">Todavía no le enviaste nada.</div>'}
+      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">
+        <select id="aliEnvQue" style="${CT}">${Object.entries(ALI_ENVIO).map(([k,l])=>`<option value="${k}">${l}</option>`).join('')}</select>
+        <input id="aliEnvF" type="date" value="${_aliHoy()}" style="${CT};width:140px">
+        <input id="aliEnvNota" placeholder="Detalle (a quién, qué respondió…)" style="${CT};flex:1;min-width:150px" onkeydown="if(event.key==='Enter')_aliEnvioGuardar('${a.id}')">
+        <button class="btn btn-p btn-sm" onclick="_aliEnvioGuardar('${a.id}')">+ Envío</button>
+      </div>
+    </div>
+    <div>
+      <div style="font-weight:700;font-size:13px;margin-bottom:6px">📋 Qué preparar para este lugar</div>
+      ${prep.length?prep.map(p=>`<div style="display:flex;gap:8px;align-items:center;font-size:12.5px;padding:3px 0">
+        <label style="flex:1;cursor:pointer;${p.ok?'text-decoration:line-through;color:var(--muted)':''}"><input type="checkbox" ${p.ok?'checked':''} onchange="_aliPrep('${a.id}','tog','${p.id}')"> ${E(p.t)}</label>
+        <button class="btn btn-s btn-sm" style="padding:0 6px" onclick="_aliPrep('${a.id}','del','${p.id}')">✕</button></div>`).join(''):`<div style="font-size:12px;color:var(--muted)">Sin lista todavía. <a href="#" style="color:var(--gold)" onclick="_aliPrep('${a.id}','def');return false">Usar la lista básica</a> (${ALI_PREP_DEF.join(' · ')})</div>`}
+      <div style="display:flex;gap:6px;margin-top:8px">
+        <input id="aliPrepT" placeholder="Algo más para preparar…" style="${CT};flex:1" onkeydown="if(event.key==='Enter')_aliPrep('${a.id}','add')">
+        <button class="btn btn-s btn-sm" onclick="_aliPrep('${a.id}','add')">+ Agregar</button>
+      </div>
+    </div></div>`;
+}
+async function _aliEnvioGuardar(id){
+  const a=_ali.find(x=>x.id===id);if(!a)return;const v=k=>(document.getElementById(k)?.value||'').trim();
+  a.envios=[...(a.envios||[]),{id:_aliNid('en'),f:v('aliEnvF')||_aliHoy(),que:v('aliEnvQue'),nota:v('aliEnvNota')}];
+  if(a.estado==='pendiente'){a.estado='conversacion';a.estado_fecha=_aliHoy();}
+  if(await _aliGuardar('📨 Envío registrado: '+a.nombre))renderAliadosRuta();
+}
+async function _aliEnvioBorrar(id,eid){
+  const a=_ali.find(x=>x.id===id);if(!a)return;a.envios=(a.envios||[]).filter(x=>x.id!==eid);
+  if(await _aliGuardar('Envío borrado'))renderAliadosRuta();
+}
+async function _aliPrep(id,acc,pid){
+  const a=_ali.find(x=>x.id===id);if(!a)return;let p=(a.preparar||[]).map(x=>({...x}));
+  if(acc==='def')p=ALI_PREP_DEF.map(t=>({id:_aliNid('pp'),t,ok:false}));
+  else if(acc==='add'){const t=(document.getElementById('aliPrepT')?.value||'').trim();if(!t)return;p.push({id:_aliNid('pp'),t,ok:false});}
+  else if(acc==='tog'){const x=p.find(y=>y.id===pid);if(x)x.ok=!x.ok;}
+  else if(acc==='del')p=p.filter(y=>y.id!==pid);
+  a.preparar=p;if(await _aliGuardar())renderAliadosRuta();
+}
+async function _aliMasivo(acc){
+  const ids=[..._aliSel],ls=_ali.filter(a=>ids.includes(a.id));if(!ls.length)return;
+  if(acc==='borrar'){
+    if(!confirm('¿Eliminar '+ls.length+' lugar'+(ls.length===1?'':'es')+' de la lista? No se puede deshacer.\n\n'+ls.map(a=>'· '+a.nombre).slice(0,15).join('\n')+(ls.length>15?'\n…':'')))return;
+    _ali=_ali.filter(a=>!ids.includes(a.id));_aliSel.clear();
+    if(await _aliGuardar('🗑 '+ls.length+' eliminados')){_estMetasAuto=null;renderAliadosRuta();}return;
+  }
+  if(acc==='envio'){const que=document.getElementById('aliMasEnv')?.value||'mensaje',f=_aliHoy();
+    ls.forEach(a=>{a.envios=[...(a.envios||[]),{id:_aliNid('en'),f,que,nota:''}];if(a.estado==='pendiente'){a.estado='conversacion';a.estado_fecha=f;}});
+    _aliSel.clear();if(await _aliGuardar('📨 Envío registrado en '+ls.length+' lugares'))renderAliadosRuta();return;}
+  ls.forEach(a=>{a.estado=acc;a.estado_fecha=_aliHoy();});_aliSel.clear();
+  if(await _aliGuardar(ALI_ESTADO[acc].i+' '+ls.length+' → '+ALI_ESTADO[acc].l)){_estMetasAuto=null;renderAliadosRuta();}
 }
 function _aliCentrar(id){
   if(_aliVista!=='mapa'){_aliIrVista('mapa');setTimeout(()=>_aliCentrar(id),250);return;}
@@ -16952,7 +17242,7 @@ const _fjIr={
   redes:()=>irMkt('contenido'),planif:()=>{irMkt('contenido');setTimeout(()=>setContSection('redes'),50);},
   flyers:()=>irTesoro('flyers'),historial:()=>irTesoro('historial'),stickers:()=>irTesoro('stickers'),ruletaP:()=>irTesoro('ruleta'),tesoro:()=>irTesoro('resumen'),album:()=>irTesoro('album'),
   crm:()=>irMkt('crm'),regalos:()=>irMkt('regalos'),sesiones:()=>nav('sesiones',null),calendario:()=>nav('calendario',null),
-  encuentros:()=>nav('encuentros',null),aliados:()=>{_estSub='aliados';renderMktEstrategia();},fbgrupos:()=>{_estSub='fbgrupos';renderMktEstrategia();},metas:()=>{_estSub='vision';renderMktEstrategia();},
+  encuentros:()=>nav('encuentros',null),aliados:()=>{_estSub='aliados';renderMktEstrategia();},fbgrupos:()=>{_estSub='fbgrupos';renderMktEstrategia();},lives:()=>{_estSub='lives';renderMktEstrategia();},metas:()=>{_estSub='vision';renderMktEstrategia();},
   seres:()=>nav('seres',null),stats:()=>irMkt('stats')
 };
 const FJ_PASOS=[
@@ -16965,7 +17255,7 @@ const FJ_PASOS=[
   {n:7,t:'Multiplica',ico:'🌱',yo:'- Reseñas, testimonios y contenido con la comunidad\n- Alumnos que coordinan intercambios cuando no estoy\n- Aliados que derivan a la clase',sis:'- Metas de la temporada actualizadas\n- Seres con su historial completo',ir:[['💫 Seres','seres'],['📈 Metas','metas']]}
 ];
 const FJ_RUTINA=[
-  {t:'Cada día',ico:'☀️',x:'- 6:30 · leer el resumen de Telegram (turnos, clases, encuentros, guías, aliados, redes)\n- Mañana · sesiones (hasta 3)\n- Responder el mismo día las guías pedidas y los mensajes\n- 3 publicaciones en Instagram y 3 en TikTok\n- Visitar 1–2 aliados y anotar el estado en Aliados\n- Comentar en 2–3 grupos de Facebook (encuentros de Barras, de Consciencia o sesiones) y sumarlo en Estrategia → 👥 Grupos FB · próximo paso: un link con etiqueta por grupo para medir quién entra'},
+  {t:'Cada día',ico:'☀️',x:'- 6:30 · leer el resumen de Telegram (turnos, clases, encuentros, guías, aliados, redes)\n- Mañana · sesiones (hasta 3)\n- Responder el mismo día las guías pedidas y los mensajes\n- 3 publicaciones en Instagram y 3 en TikTok\n- Visitar 1–2 aliados y anotar el estado en Aliados\n- Publicar en grupos de Facebook hasta llegar a la meta del día (encuentros de Barras, de Consciencia o sesiones), cargarlo en Estrategia → 👥 Grupos FB y revisar las ⏳ en revisión'},
   {t:'Cada 3 días',ico:'⭐',x:'- Abrir las reseñas de Google Maps (Accesos rápidos → Reseñas de Google)\n- Responder las nuevas y agradecer\n- Cargar el número en la meta (⭐ Actualizar): la meta es pasar las +100\n- Pedir la reseña al terminar cada sesión (botón en Sesiones: manda tu link de Google Maps por WhatsApp)\n- Las reseñas nuevas, a la web: así la landing se mantiene activa'},
   {t:'Cada semana',ico:'📆',x:'- Planificar el contenido de la semana en el Planificador\n- Encuentro de Consciencia → cargar participantes\n- Decisión semanal de flyers: mover, redistribuir o enfocar según el panel\n- Seguimiento de los aliados «en conversación»'},
   {t:'Cada 21 días',ico:'🔁',x:'- Intercambio de Barras → cargar participantes\n- Invitar a los alumnos nuevos'},
