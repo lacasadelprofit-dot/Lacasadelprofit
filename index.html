@@ -16521,7 +16521,11 @@ function fbgGrupoBorrar(){
    min,espect,pico,seg,coment,consultas,agendaron,link,nota}]}. estado: 'programado' | 'hecho'. */
 const LIV_ID='cfg_lives';
 const LIV_PLAT={tiktok:{l:'TikTok',i:'🎵',c:'#E0457B'},instagram:{l:'Instagram',i:'📸',c:'#C13584'},youtube:{l:'YouTube',i:'▶️',c:'#E05555'},facebook:{l:'Facebook',i:'📘',c:'#4A78D0'},otro:{l:'Otra',i:'📡',c:'#888'}};
-const LIV_NUM=[['min','Duración (min)'],['espect','Espectadores'],['pico','Pico en simultáneo'],['seg','Seguidores nuevos'],['coment','Comentarios'],['consultas','Te escribieron'],['agendaron','Agendaron']];
+const LIV_NUM=[['min','Duración (min)'],['espect','Espectadores (vistas)'],['unicos','Espectadores individuales'],['activos','Espectadores activos'],['pico','Pico en simultáneo'],['mediaSim','Media de simultáneos'],['durMedia','Duración media visualiz. (m:ss)'],['seg','Seguidores nuevos'],['coment','Comentarios'],['likes','Me gusta'],['compart','Compartidos'],['diamantes','Regalos / diamantes'],['consultas','Te escribieron'],['agendaron','Agendaron']];
+/* Qué significa cada dato (resumen de TikTok LIVE). durMedia se guarda en SEGUNDOS. */
+const LIV_AYUDA={espect:'Veces que entraron al live (una misma persona puede contar varias veces).',unicos:'Personas distintas que lo vieron. Es el número más real de alcance.',activos:'Los que hicieron algo: comentaron, dieron me gusta, compartieron o regalaron.',pico:'Máximo de personas conectadas al mismo tiempo.',mediaSim:'Promedio de personas conectadas a la vez durante todo el live. TikTok usa este dato para decidir si te muestra a más gente.',durMedia:'Cuánto se quedó cada persona en promedio. Comparado con la duración del live, te dice si los atrapás.'};
+const _livSeg=x=>{x=String(x??'').trim();if(!x)return '';if(x.includes(':')){const [m,ss]=x.split(':');return (+m||0)*60+(+ss||0);}return Math.round(parseFloat(x.replace(',','.'))*60)||0;};
+const _livMSS=s=>s===''||s==null?'':Math.floor(+s/60)+':'+String(Math.round(+s%60)).padStart(2,'0');
 let _liv=null,_livBase=null,_livPer='mes',_livEd=null;
 async function _livCargar(){
   if(_liv)return _liv;
@@ -16558,14 +16562,15 @@ async function renderLives(){
   const porPlat=Object.entries(LIV_PLAT).map(([k,p])=>{const a=hechos.filter(l=>l.plat===k);if(!a.length)return '';
     return `<div class="card" style="padding:10px 12px;flex:1;min-width:180px;border-left:3px solid ${p.c}"><div style="font-weight:700;font-size:13px">${p.i} ${p.l} · ${a.length} live${a.length===1?'':'s'}</div>
       <div style="font-size:11.5px;color:var(--muted);margin-top:4px">👀 ${Math.round(S(a,'espect')/a.length)} espect. promedio · ➕ ${S(a,'seg')} seguidores · 💬 ${S(a,'consultas')} te escribieron · 📅 ${S(a,'agendaron')} agendaron</div></div>`;}).join('');
-  const mejor=hechos.slice().sort((a,b)=>(+b.espect||0)-(+a.espect||0))[0];
+  const mejor=hechos.slice().sort((a,b)=>(+b.unicos||+b.espect||0)-(+a.unicos||+a.espect||0))[0];
+  const analisis=_livAnalisis(hechos);
   const fF=f=>f?f.split('-').reverse().join('/'):'';
   const fila=l=>{const p=LIV_PLAT[l.plat]||LIV_PLAT.otro;
     return `<tr style="border-top:1px solid var(--border)">
       <td style="padding:7px 6px;white-space:nowrap;font-size:12px">${fF(l.f)}${l.hora?'<div style="color:var(--muted);font-size:11px">'+E(l.hora)+'</div>':''}</td>
       <td style="padding:7px 6px;white-space:nowrap"><span style="color:${p.c}">${p.i}</span> ${p.l}</td>
       <td style="padding:7px 6px;min-width:160px"><b>${E(l.tema||'—')}</b>${l.nota?'<div style="font-size:11px;color:var(--muted)">'+E(l.nota)+'</div>':''}</td>
-      ${['min','espect','pico','seg','coment','consultas','agendaron'].map(k=>`<td style="padding:7px 6px;text-align:center;${k==='agendaron'&&+l[k]?'color:#3DAA6A;font-weight:700':''}">${l[k]!==''&&l[k]!=null?E(l[k]):'—'}</td>`).join('')}
+      ${['min','unicos','activos','pico','mediaSim','durMedia','seg','consultas','agendaron'].map(k=>`<td style="padding:7px 6px;text-align:center;${k==='agendaron'&&+l[k]?'color:#3DAA6A;font-weight:700':''}">${l[k]!==''&&l[k]!=null?E(k==='durMedia'?_livMSS(l[k]):l[k]):'—'}</td>`).join('')}
       <td style="padding:7px 6px;white-space:nowrap">${l.link?`<a href="${E(l.link)}" target="_blank" rel="noopener" class="btn btn-s btn-sm" style="padding:1px 7px;text-decoration:none">🔗</a> `:''}<button class="btn btn-s btn-sm" style="padding:1px 7px" onclick="_livEd='${l.id}';renderLives()">✏️</button></td></tr>`;};
   el.innerHTML=`
     <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:12px">
@@ -16585,11 +16590,59 @@ async function renderLives(){
     </div>
     ${porPlat?`<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">${porPlat}</div>`:''}
     ${mejor&&+mejor.espect?`<div style="font-size:12px;color:var(--muted);margin-bottom:10px">🏆 Live con más espectadores: <b style="color:var(--text)">${E(mejor.tema||'sin tema')}</b> (${(LIV_PLAT[mejor.plat]||LIV_PLAT.otro).l}, ${fF(mejor.f)}${mejor.hora?' '+E(mejor.hora):''}) · ${mejor.espect} espectadores</div>`:''}
+    ${analisis}
     <div class="card" style="padding:6px;overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:13px">
-      <thead><tr style="font-size:11px;color:var(--muted);text-align:left"><th style="padding:6px">Fecha</th><th style="padding:6px">Plataforma</th><th style="padding:6px">Tema</th><th style="padding:6px;text-align:center">Min</th><th style="padding:6px;text-align:center">👀 Espect.</th><th style="padding:6px;text-align:center">Pico</th><th style="padding:6px;text-align:center">➕ Seg.</th><th style="padding:6px;text-align:center">💬 Com.</th><th style="padding:6px;text-align:center">✉️ Escrib.</th><th style="padding:6px;text-align:center">📅 Agend.</th><th></th></tr></thead>
-      <tbody>${hechos.map(fila).join('')||'<tr><td colspan="11" style="padding:20px;text-align:center;color:var(--muted)">Sin lives en este período. Tocá «+ Nuevo live» para cargar uno (o programarlo).</td></tr>'}</tbody>
+      <thead><tr style="font-size:11px;color:var(--muted);text-align:left"><th style="padding:6px">Fecha</th><th style="padding:6px">Plataforma</th><th style="padding:6px">Tema</th><th style="padding:6px;text-align:center">Min</th><th style="padding:6px;text-align:center" title="Espectadores individuales">👤 Únicos</th><th style="padding:6px;text-align:center" title="Espectadores activos">🙌 Activos</th><th style="padding:6px;text-align:center">Pico</th><th style="padding:6px;text-align:center" title="Media de espectadores simultáneos">≈ Media</th><th style="padding:6px;text-align:center" title="Duración media de visualización">⏱ Se quedan</th><th style="padding:6px;text-align:center">➕ Seg.</th><th style="padding:6px;text-align:center">✉️ Escrib.</th><th style="padding:6px;text-align:center">📅 Agend.</th><th></th></tr></thead>
+      <tbody>${hechos.map(fila).join('')||'<tr><td colspan="13" style="padding:20px;text-align:center;color:var(--muted)">Sin lives en este período. Tocá «+ Nuevo live» para cargar uno (o programarlo).</td></tr>'}</tbody>
     </table></div>
     <div style="font-size:11.5px;color:var(--muted);margin-top:8px">Los números los ves al terminar el live (TikTok: resumen del LIVE · Instagram: Estadísticas del vivo). Las plataformas no dejan traerlos solos.</div>`;
+}
+/* Resumen para entender los lives: promedios, retención, participación, conversión, mejor día/horario y tendencia. */
+function _livAnalisis(H){
+  if(!H.length)return '';
+  const E=_estE,con=k=>H.filter(l=>l[k]!==''&&l[k]!=null&&!isNaN(+l[k])),prom=k=>{const a=con(k);return a.length?a.reduce((s,l)=>s+(+l[k]),0)/a.length:null;};
+  const r1=x=>x==null?'—':(Math.round(x*10)/10).toLocaleString('es-AR');
+  const filas=[];
+  // retención: duración media de visualización / duración del live
+  const ret=H.filter(l=>+l.durMedia>0&&+l.min>0).map(l=>(+l.durMedia)/(+l.min*60));
+  const retP=ret.length?ret.reduce((a,b)=>a+b,0)/ret.length:null;
+  const part=H.filter(l=>+l.activos>=0&&+l.unicos>0&&l.activos!=='').map(l=>(+l.activos)/(+l.unicos));
+  const partP=part.length?part.reduce((a,b)=>a+b,0)/part.length:null;
+  const segU=H.filter(l=>+l.unicos>0&&l.seg!=='').map(l=>(+l.seg)/(+l.unicos)*100);
+  const segP=segU.length?segU.reduce((a,b)=>a+b,0)/segU.length:null;
+  const box=(t,v,txt,c)=>`<div class="card" style="padding:10px 12px;flex:1;min-width:200px;border-left:3px solid ${c}"><div style="font-size:11px;color:var(--muted);font-weight:700;text-transform:uppercase">${t}</div><div style="font-size:20px;font-weight:700;color:${c};margin:2px 0">${v}</div><div style="font-size:11.5px;color:var(--muted)">${txt}</div></div>`;
+  filas.push(box('Promedio por live',`${r1(prom('unicos'))} personas`,`≈ ${r1(prom('mediaSim'))} conectadas a la vez · pico ${r1(prom('pico'))} · dura ${r1(prom('min'))} min`,'#5B9BD5'));
+  if(retP!=null)filas.push(box('Retención',Math.round(retP*100)+'%',`Cada persona se queda en promedio ${_livMSS(prom('durMedia'))} de tus lives. ${retP<.1?'Bajo: entran y se van. Probá enganchar en los primeros 30 s y saludar por nombre.':retP<.25?'Normal. Si querés más, hacé preguntas cada pocos minutos.':'Muy bien: la gente se queda.'}`,'#C9A84C'));
+  if(partP!=null)filas.push(box('Participación',Math.round(partP*100)+'%',`De cada 10 personas, ${r1(partP*10)} hacen algo (comentan, me gusta, regalan). ${partP<.15?'Pediles que comenten algo concreto («escribí 1 si…»).':'Buen nivel: TikTok lo premia mostrándote a más gente.'}`,'#9B82D4'));
+  if(segP!=null)filas.push(box('Te siguen',r1(segP)+' c/100',`Seguidores nuevos cada 100 personas que te ven.${segP<1?' Recordá invitar a seguirte varias veces durante el live.':''}`,'#E0457B'));
+  const tc=H.reduce((s,l)=>s+(+l.consultas||0),0),ta=H.reduce((s,l)=>s+(+l.agendaron||0),0);
+  if(tc||ta)filas.push(box('De live a sesión',`${tc} → ${ta}`,`${tc} te escribieron y ${ta} agendaron en ${H.length} live${H.length===1?'':'s'}.`,'#3DAA6A'));
+  // mejor día y horario (por personas únicas o vistas)
+  const met=l=>+l.unicos||+l.espect||0;const DIAS=['Domingo','Lunes','Martes','Miércoles','Jueves','Viernes','Sábado'];
+  const agrupa=fk=>{const m={};H.forEach(l=>{const k=fk(l);if(k==null)return;(m[k]=m[k]||[]).push(met(l));});return Object.entries(m).map(([k,a])=>[k,a.reduce((x,y)=>x+y,0)/a.length,a.length]).sort((a,b)=>b[1]-a[1]);};
+  const porDia=agrupa(l=>DIAS[new Date(l.f+'T12:00').getDay()]);
+  const franja=h=>{const x=+String(h).slice(0,2);return x<12?'Mañana':x<16?'Mediodía':x<20?'Tarde':'Noche';};
+  const porHora=agrupa(l=>l.hora?franja(l.hora):null);
+  const porPlat=agrupa(l=>(LIV_PLAT[l.plat]||LIV_PLAT.otro).l);
+  const lst=a=>a.slice(0,3).map(([k,v,n])=>`<b>${E(k)}</b> ${r1(v)} (${n})`).join(' · ');
+  let tend='';
+  const ord=H.slice().sort((a,b)=>(a.f+(a.hora||'')).localeCompare(b.f+(b.hora||''))).map(met);
+  if(ord.length>=4){const n=Math.min(3,Math.floor(ord.length/2)),ult=ord.slice(-n),ant=ord.slice(-2*n,-n),pu=ult.reduce((a,b)=>a+b,0)/n,pa=ant.reduce((a,b)=>a+b,0)/n,d=pa?Math.round((pu-pa)/pa*100):0;
+    tend=`<div>📈 <b>Tendencia:</b> tus últimos ${n} lives promedian ${r1(pu)} personas vs ${r1(pa)} de los ${n} anteriores (<b style="color:${d>=0?'#3DAA6A':'#D4863A'}">${d>=0?'+':''}${d}%</b>).</div>`;}
+  const muestra=H.length<3?'<div style="color:#D4863A">Con pocos lives los promedios todavía cambian mucho: a partir de 5–6 se ven patrones.</div>':'';
+  return `<div style="margin-bottom:12px">
+    <div style="font-size:13px;font-weight:700;margin-bottom:6px">📊 Cómo te va en los lives</div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px">${filas.join('')}</div>
+    <div class="card" style="padding:10px 12px;font-size:12px;line-height:1.7">
+      ${porDia.length>1?`<div>📅 <b>Mejor día</b> (personas promedio, cantidad de lives): ${lst(porDia)}</div>`:''}
+      ${porHora.length>1?`<div>🕐 <b>Mejor horario:</b> ${lst(porHora)}</div>`:''}
+      ${porPlat.length>1?`<div>📱 <b>Por plataforma:</b> ${lst(porPlat)}</div>`:''}
+      ${tend}${muestra}
+      <details style="margin-top:4px"><summary style="cursor:pointer;color:var(--gold)">❓ ¿Qué significa cada dato?</summary>
+        <div style="margin-top:6px">${Object.entries(LIV_AYUDA).map(([k,t])=>`<div>• <b>${(LIV_NUM.find(x=>x[0]===k)||[,k])[1]}:</b> ${t}</div>`).join('')}
+        <div>• <b>Retención:</b> duración media de visualización ÷ duración del live.</div>
+        <div>• <b>Participación:</b> espectadores activos ÷ espectadores individuales.</div></div></details>
+    </div></div>`;
 }
 let _livHecho=false;
 function _livFormHtml(){
@@ -16610,7 +16663,7 @@ function _livFormHtml(){
       ${fg('Link (opcional)',`<input id="livLink" value="${E(l.link||'')}" placeholder="link de la grabación o del perfil" style="${CT}">`)}
     </div>
     <div id="livNums" style="display:${est==='hecho'?'grid':'none'};grid-template-columns:repeat(auto-fit,minmax(min(100%,110px),1fr));gap:8px;margin-top:8px">
-      ${LIV_NUM.map(([k,lb])=>fg(lb,`<input id="livN_${k}" type="number" min="0" value="${E(l[k]??'')}" style="${CT}">`)).join('')}
+      ${LIV_NUM.map(([k,lb])=>`<div title="${E(LIV_AYUDA[k]||'')}">${fg(lb+(LIV_AYUDA[k]?' ⓘ':''),k==='durMedia'?`<input id="livN_${k}" placeholder="ej. 1:35" value="${E(_livMSS(l[k]))}" style="${CT}">`:`<input id="livN_${k}" type="number" min="0" value="${E(l[k]??'')}" style="${CT}">`)}</div>`).join('')}
     </div>
     <div style="margin-top:8px">${fg('Nota (qué funcionó, quién entró…)',`<input id="livNota" value="${E(l.nota||'')}" style="${CT}">`)}</div>
     <div style="display:flex;gap:6px;margin-top:10px">
@@ -16623,7 +16676,7 @@ function _livGuardarForm(){
   const v=id=>(document.getElementById(id)?.value||'').trim();
   let link=v('livLink');if(link&&!/^https?:\/\//i.test(link))link='https://'+link;
   const d={estado:v('livEst'),plat:v('livPlat'),f:v('livF')||_livHoy(),hora:v('livHora'),tema:v('livTema'),link,nota:v('livNota')};
-  LIV_NUM.forEach(([k])=>{const x=v('livN_'+k);d[k]=x===''?'':+x;});
+  LIV_NUM.forEach(([k])=>{const x=v('livN_'+k);d[k]=k==='durMedia'?_livSeg(x):(x===''?'':+x);});
   if(_livEd==='nuevo')_liv.lives.push({id:'lv'+Date.now().toString(36),...d});
   else{const l=_liv.lives.find(x=>x.id===_livEd);if(l)Object.assign(l,d);}
   _livEd=null;_livHecho=false;
