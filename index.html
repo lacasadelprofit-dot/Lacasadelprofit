@@ -16306,7 +16306,7 @@ async function renderFbGrupos(){
   const hoyN=_fbg.comentarios.filter(c=>c.f===_fbgHoy()).length,meta=_fbg.metaDia||10;
   const hoyCol=hoyN>=meta?'#3DAA6A':hoyN?'#C9A84C':'var(--muted)';
   const hoyBox=`<div class="card" style="padding:10px 14px;margin-bottom:10px;display:flex;align-items:center;gap:12px;flex-wrap:wrap">
-    <div style="font-size:13px;font-weight:600">📅 Hoy: <span style="color:${hoyCol};font-size:18px">${hoyN} / ${meta}</span> comentarios ${hoyN>=meta?'✓':''}</div>
+    <div style="font-size:13px;font-weight:600">📅 Hoy: <span style="color:${hoyCol};font-size:18px">${hoyN} / ${meta}</span> publicaciones ${hoyN>=meta?'✓':''}</div>
     <div style="flex:1;min-width:120px;height:8px;background:var(--border);border-radius:4px;overflow:hidden"><div style="height:100%;width:${Math.min(100,hoyN/meta*100)}%;background:${hoyCol}"></div></div>
     <button class="btn btn-s btn-sm" style="padding:2px 8px" title="Cambiar la meta diaria" onclick="fbgMetaDia()">🎯 Meta</button></div>`;
   const enRev=_fbg.comentarios.filter(c=>_fbgEst(c)==='revision').sort((a,b)=>a.f.localeCompare(b.f));
@@ -16347,11 +16347,15 @@ async function renderFbGrupos(){
       <div style="font-size:15px;font-weight:700">👥 Publicaciones en grupos de Facebook</div>
       <div style="display:flex;gap:4px">${[['7','7 días'],['30','30 días'],['mes','Este mes'],['todo','Todo']].map(([k,l])=>`<button class="tab-btn ${_fbgPer===k?'active':''}" onclick="_fbgPer='${k}';renderFbGrupos()">${l}</button>`).join('')}</div>
     </div>
+    ${(()=>{const U=G.filter(g=>g.unido),mU=U.reduce((s,g)=>s+(+g.miembros||0),0);
+      return `<div style="font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.4px;margin-bottom:4px">Mi red de grupos</div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px">${card(G.length,'👥 grupos cargados','#5B9BD5')}${card(U.length,'✓ grupos en los que estoy','#3DAA6A')}${card(totMiem?fmtN(totMiem):'—','🧑‍🤝‍🧑 personas en todos los grupos','#E07B5A')}${card(mU?fmtN(mU):'—','🧑‍🤝‍🧑 personas en los que estoy','#C9A84C')}</div>
+      <div style="font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.4px;margin-bottom:4px">Actividad del período</div>`;})()}
     ${hoyBox}${revBox}${(()=>{const rp=_fbgRepetidos();
       const av=_fbgAviso?`<div class="card" style="padding:10px 14px;margin-bottom:10px;border:1px solid #5B9BD5;font-size:12.5px">${_fbgAviso} <button class="btn btn-s btn-sm" style="padding:0 7px;margin-left:6px" onclick="_fbgAviso='';renderFbGrupos()">✕</button></div>`:'';
       return av+(rp.length?`<div class="card" style="padding:10px 14px;margin-bottom:10px;border:1px solid #D4863A"><div style="font-weight:600;font-size:13px;margin-bottom:4px">⚠️ ${rp.length} grupo${rp.length===1?'':'s'} repetido${rp.length===1?'':'s'} (mismo link o mismo nombre)</div>${rp.map(a=>`<div style="font-size:12px;padding:2px 0">${a.map(g=>`<b>${E(g.nombre)}</b> <span style="color:var(--muted)">(${_fbg.comentarios.filter(c=>c.g===g.id).length} publ.)</span> <button class="btn btn-s btn-sm" style="padding:0 6px" title="Editar o borrar" onclick="fbgGrupoEditar('${g.id}')">✏️</button>`).join(' = ')}</div>`).join('')}<div style="font-size:11px;color:var(--muted);margin-top:4px">Borrá el que tenga menos publicaciones (✏️ → 🗑 Borrar grupo).</div></div>`:'');})()}
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">
-      ${card(C.length,'comentarios hechos','#5B9BD5')}${card(L.length,'personas que llegaron','#3DAA6A')}${card(vinieron,'agendaron o vinieron','#C9A84C')}${card(C.length?Math.round(L.length/C.length*100)+'%':'—','personas por comentario','#9B82D4')}${card(G.filter(g=>g.unido).length+' / '+G.length,'grupos en los que estoy','var(--muted)')}${card(totMiem?fmtN(totMiem):'—','miembros en total (alcance)','#E07B5A')}
+      ${card(C.length,'comentarios hechos','#5B9BD5')}${card(L.length,'personas que llegaron','#3DAA6A')}${card(vinieron,'agendaron o vinieron','#C9A84C')}${card(C.length?Math.round(L.length/C.length*100)+'%':'—','personas por comentario','#9B82D4')}
     </div>
     <div style="margin-bottom:12px">${porTipo}</div>
     <div style="font-size:12px;color:var(--muted);margin-bottom:8px">Tocá ${Object.values(FBG_TIPOS).map(t=>t.i+' '+t.l).join(' · ')} para sumar una publicación (con su link, para seguirla después en ▼ Ver). +🙋 cuando alguien te escribe o agenda diciendo que te vio en ese grupo.</div>
