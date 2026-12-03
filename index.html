@@ -16332,7 +16332,7 @@ async function renderFbGrupos(){
     const por1k=+g.miembros>0&&lg.length?(lg.length/(+g.miembros)*1000).toFixed(1):null;
     const miemCel=`<td style="padding:8px 6px;text-align:right;white-space:nowrap"><span style="cursor:pointer;border-bottom:1px dashed var(--muted)" title="Actualizar cantidad de miembros${g.miembrosF?' (último dato: '+g.miembrosF.split('-').reverse().join('/')+')':''}" onclick="fbgMiembros('${g.id}')">${g.miembros!=null&&g.miembros!==''?fmtN(g.miembros):'+ cargar'}</span>${crec?`<div style="font-size:10px;color:${crec>0?'#3DAA6A':'#D4863A'}">${crec>0?'+':''}${fmtN(crec)}</div>`:''}${por1k?`<div style="font-size:10px;color:var(--muted)" title="Personas que llegaron cada 1.000 miembros">${por1k} c/1000</div>`:''}</td>`;
     return `<tr style="border-top:1px solid var(--border)">
-      <td style="padding:8px 6px"><b>${g.link?`<a href="${E(g.link)}" target="_blank" rel="noopener" style="color:inherit">${E(g.nombre)} ↗</a>`:E(g.nombre)}</b>${g.nota?`<div style="font-size:11px;color:var(--muted)">${E(g.nota)}</div>`:''}</td>
+      <td style="padding:8px 6px"><button class="btn btn-s btn-sm" style="padding:0 6px;margin-right:4px;font-size:11px;${g.unido?'border-color:#3DAA6A;color:#3DAA6A':'color:var(--muted)'}" title="${g.unido?'Ya estoy en el grupo (tocá para desmarcar)':'Todavía no me uní (tocá cuando te unas)'}" onclick="fbgUnido('${g.id}')">${g.unido?'✓ Unido':'+ Unirme'}</button><b>${g.link?`<a href="${E(g.link)}" target="_blank" rel="noopener" style="color:inherit">${E(g.nombre)} ↗</a>`:E(g.nombre)}</b>${g.nota?`<div style="font-size:11px;color:var(--muted)">${E(g.nota)}</div>`:''}</td>
       ${miemCel}
       <td style="padding:8px 6px;white-space:nowrap">${tipos}</td>
       <td style="padding:8px 6px;text-align:center"><b>${cg.length}</b>${(()=>{const r=cg.filter(c=>_fbgEst(c)==='revision').length,x=cg.filter(c=>['rechazada','borrada'].includes(_fbgEst(c))).length;return r||x?`<div style="font-size:10px;white-space:nowrap">${r?`<span style="color:#D4863A" title="En revisión">⏳${r}</span> `:''}${x?`<span style="color:#C0392B" title="Rechazadas o borradas">⛔${x}</span>`:''}</div>`:'';})()}</td>
@@ -16347,9 +16347,11 @@ async function renderFbGrupos(){
       <div style="font-size:15px;font-weight:700">👥 Publicaciones en grupos de Facebook</div>
       <div style="display:flex;gap:4px">${[['7','7 días'],['30','30 días'],['mes','Este mes'],['todo','Todo']].map(([k,l])=>`<button class="tab-btn ${_fbgPer===k?'active':''}" onclick="_fbgPer='${k}';renderFbGrupos()">${l}</button>`).join('')}</div>
     </div>
-    ${hoyBox}${revBox}
+    ${hoyBox}${revBox}${(()=>{const rp=_fbgRepetidos();
+      const av=_fbgAviso?`<div class="card" style="padding:10px 14px;margin-bottom:10px;border:1px solid #5B9BD5;font-size:12.5px">${_fbgAviso} <button class="btn btn-s btn-sm" style="padding:0 7px;margin-left:6px" onclick="_fbgAviso='';renderFbGrupos()">✕</button></div>`:'';
+      return av+(rp.length?`<div class="card" style="padding:10px 14px;margin-bottom:10px;border:1px solid #D4863A"><div style="font-weight:600;font-size:13px;margin-bottom:4px">⚠️ ${rp.length} grupo${rp.length===1?'':'s'} repetido${rp.length===1?'':'s'} (mismo link o mismo nombre)</div>${rp.map(a=>`<div style="font-size:12px;padding:2px 0">${a.map(g=>`<b>${E(g.nombre)}</b> <span style="color:var(--muted)">(${_fbg.comentarios.filter(c=>c.g===g.id).length} publ.)</span> <button class="btn btn-s btn-sm" style="padding:0 6px" title="Editar o borrar" onclick="fbgGrupoEditar('${g.id}')">✏️</button>`).join(' = ')}</div>`).join('')}<div style="font-size:11px;color:var(--muted);margin-top:4px">Borrá el que tenga menos publicaciones (✏️ → 🗑 Borrar grupo).</div></div>`:'');})()}
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">
-      ${card(C.length,'comentarios hechos','#5B9BD5')}${card(L.length,'personas que llegaron','#3DAA6A')}${card(vinieron,'agendaron o vinieron','#C9A84C')}${card(C.length?Math.round(L.length/C.length*100)+'%':'—','personas por comentario','#9B82D4')}${card(G.length,'grupos','var(--muted)')}${card(totMiem?fmtN(totMiem):'—','miembros en total (alcance)','#E07B5A')}
+      ${card(C.length,'comentarios hechos','#5B9BD5')}${card(L.length,'personas que llegaron','#3DAA6A')}${card(vinieron,'agendaron o vinieron','#C9A84C')}${card(C.length?Math.round(L.length/C.length*100)+'%':'—','personas por comentario','#9B82D4')}${card(G.filter(g=>g.unido).length+' / '+G.length,'grupos en los que estoy','var(--muted)')}${card(totMiem?fmtN(totMiem):'—','miembros en total (alcance)','#E07B5A')}
     </div>
     <div style="margin-bottom:12px">${porTipo}</div>
     <div style="font-size:12px;color:var(--muted);margin-bottom:8px">Tocá ${Object.values(FBG_TIPOS).map(t=>t.i+' '+t.l).join(' · ')} para sumar una publicación (con su link, para seguirla después en ▼ Ver). +🙋 cuando alguien te escribe o agenda diciendo que te vio en ese grupo.</div>
@@ -16458,9 +16460,26 @@ function fbgGrupoEditar(gid){
   document.getElementById('fbgFormTit').textContent='✏️ Editar grupo';document.getElementById('fbgBorrarBtn').style.display='';
   document.getElementById('fbgNom').scrollIntoView({behavior:'smooth',block:'center'});
 }
+/* Repetidos (pedido 03/12): mismo grupo = mismo link de Facebook (groups/ID) o mismo nombre sin tildes ni mayúsculas. */
+const _fbgNorm=s=>String(s||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9ñ ]/g,' ').replace(/\s+/g,' ').trim();
+const _fbgLinkKey=l=>{l=String(l||'').toLowerCase();const m=l.match(/groups\/([^/?#\s]+)/);return m?m[1]:l.replace(/^https?:\/\/(www\.|m\.)?/,'').replace(/\/+$/,'');};
+function _fbgBuscarRep(nombre,link,exceptId){
+  const n=_fbgNorm(nombre),k=link?_fbgLinkKey(link):'';
+  return _fbg.grupos.find(x=>x.id!==exceptId&&((k&&x.link&&_fbgLinkKey(x.link)===k)||(n&&_fbgNorm(x.nombre)===n)));
+}
+function _fbgRepetidos(){
+  const porK={},out=[];
+  _fbg.grupos.forEach(g=>{[g.link?'l:'+_fbgLinkKey(g.link):null,'n:'+_fbgNorm(g.nombre)].filter(Boolean).forEach(k=>{(porK[k]=porK[k]||[]).push(g);});});
+  const vistos=new Set();
+  Object.values(porK).forEach(a=>{const ids=[...new Set(a.map(g=>g.id))];if(ids.length<2)return;const key=ids.sort().join();if(vistos.has(key))return;vistos.add(key);out.push(ids.map(i=>_fbg.grupos.find(g=>g.id===i)));});
+  return out;
+}
+let _fbgAviso='';
 function fbgGrupoGuardar(){
   const v=id=>document.getElementById(id).value.trim(),id=v('fbgEdId'),nombre=v('fbgNom');
   if(!nombre){toast('Poné el nombre del grupo','err');return;}
+  const rep=_fbgBuscarRep(nombre,v('fbgLink'),id);
+  if(rep){toast('⚠️ Ese grupo ya está cargado: «'+rep.nombre+'». No lo sumé de nuevo.','err');_fbgAbierto=rep.id;renderFbGrupos();return;}
   let g=_fbg.grupos.find(x=>x.id===id);const m=v('fbgMiem');
   if(g)Object.assign(g,{nombre,link:v('fbgLink'),nota:v('fbgNota')});
   else{g={id:_fbgId('fg'),nombre,link:v('fbgLink'),nota:v('fbgNota')};_fbg.grupos.push(g);}
@@ -16480,27 +16499,32 @@ function fbgMiembros(gid){
 }
 /* Carga masiva (pedido 03/12): una línea por grupo; detecta link (http/facebook.com) y miembros (número) en cualquier columna; el resto: 1ª = nombre, siguientes = nota. */
 function fbgMasivoGuardar(){
-  const txt=document.getElementById('fbgMasivo').value;let nuevos=0,act=0;
-  const norm=s=>String(s||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/\s+/g,' ').trim();
-  const normL=s=>String(s||'').toLowerCase().replace(/^https?:\/\/(www\.|m\.)?/,'').replace(/\/+$/,'');
+  const txt=document.getElementById('fbgMasivo').value;let nuevos=0,act=0;const repes=[];
   txt.split(/\r?\n/).forEach(lin=>{
     if(!lin.trim())return;
     const partes=lin.split(/\t|\|/).map(s=>s.trim()).filter(Boolean);
-    let link='',miem=null;const resto=[];
+    let link='',miem=null,unido=null;const resto=[];
     partes.forEach(p=>{
+      if(/^(unido|miembro|me un[ií]|✔)$/i.test(p)){unido=true;return;}
       if(!link&&/(https?:\/\/|facebook\.com|fb\.com)/i.test(p)){link=/^https?:\/\//i.test(p)?p:'https://'+p;}
       else if(miem==null&&/^[\d.,\s]+(k|mil)?$/i.test(p)&&/\d/.test(p)){let n=parseFloat(p.replace(/[.\s]/g,'').replace(',','.'));if(/k|mil/i.test(p))n*=1000;miem=Math.round(n);}
       else resto.push(p);
     });
     const nombre=resto.shift()||'';const nota=resto.join(' · ');
     if(!nombre&&!link)return;
-    let g=_fbg.grupos.find(x=>(nombre&&norm(x.nombre)===norm(nombre))||(link&&x.link&&normL(x.link)===normL(link)));
-    if(g){if(nombre&&(!g.nombre||/^https?:\/\//i.test(g.nombre)))g.nombre=nombre;if(link)g.link=link;if(nota)g.nota=nota;act++;}
+    let g=_fbgBuscarRep(nombre,link,null);
+    if(g){repes.push(g.nombre);if(nombre&&(!g.nombre||/^https?:\/\//i.test(g.nombre)))g.nombre=nombre;if(link)g.link=link;if(nota)g.nota=nota;act++;}
     else{g={id:_fbgId('fg'),nombre:nombre||link,link,nota};_fbg.grupos.push(g);nuevos++;}
     if(miem!=null&&miem!==+g.miembros)_fbgSetMiembros(g,miem);
+    if(unido)g.unido=true;
   });
   if(!nuevos&&!act){toast('No encontré grupos en el texto','err');return;}
+  _fbgAviso=repes.length?`🔁 ${repes.length} ya estaba${repes.length===1?'':'n'} cargado${repes.length===1?'':'s'} (no los dupliqué, solo actualicé sus datos): ${[...new Set(repes)].map(_escTW).join(' · ')}`:'';
   _fbgGuardar('📋 '+nuevos+' grupo'+(nuevos===1?'':'s')+' nuevo'+(nuevos===1?'':'s')+(act?' · '+act+' actualizado'+(act===1?'':'s'):''));
+}
+function fbgUnido(gid){
+  const g=_fbg.grupos.find(x=>x.id===gid);if(!g)return;g.unido=!g.unido;if(g.unido)g.unidoF=_fbgHoy();
+  _fbgGuardar(g.unido?'✓ Unido a '+g.nombre:'Marcado como no unido');
 }
 function fbgMetaDia(){
   const r=prompt('¿Cuántos comentarios por día querés hacer en grupos?',_fbg.metaDia||10);
@@ -17299,7 +17323,7 @@ const _fjIr={
   seres:()=>nav('seres',null),stats:()=>irMkt('stats')
 };
 const FJ_PASOS=[
-  {n:1,t:'Me conoce',ico:'👀',yo:'- 3 publicaciones por día en Instagram y 3 en TikTok\n- Flyers con QR en las 3 ciudades\n- Visitas a aliados (spas, hoteles, posadas)\n- Comentarios en grupos de Facebook\n- Encuentros y boca a boca',sis:'- Trae solo las métricas de Instagram y TikTok (6:00)\n- Cuenta cada escaneo de flyer por código',ir:[['📱 Redes sociales','redes'],['📱 Flyers','flyers'],['🏨 Aliados','aliados'],['👥 Grupos FB','fbgrupos']]},
+  {n:1,t:'Me conoce',ico:'👀',yo:'- 3 publicaciones por día en Instagram y 3 en TikTok\n- Flyers con QR en las 3 ciudades\n- Visitas a aliados (spas, hoteles, posadas)\n- Publicaciones en grupos de Facebook\n- Lives en TikTok e Instagram (semanales)\n- Encuentros y boca a boca',sis:'- Trae solo las métricas de Instagram y TikTok (6:00)\n- Cuenta cada escaneo de flyer por código',ir:[['📱 Redes sociales','redes'],['📱 Flyers','flyers'],['🏨 Aliados','aliados'],['👥 Grupos FB','fbgrupos'],['🔴 Lives','lives']]},
   {n:2,t:'Primer contacto (lo hace la web)',ico:'🎡',yo:'- Nada: la web hace el trabajo',sis:'- Ruleta, guía de 20 preguntas, búsqueda del tesoro y agenda web\n- Cuenta escaneos y giros por flyer (sin datos personales)\n- Guarda los datos de quien pide la guía o reserva, y te avisa por Telegram',ir:[['🗺️ Búsqueda del tesoro','tesoro'],['📊 Stats Landing','stats']]},
   {n:3,t:'Seguimiento el mismo día (lo hacés vos)',ico:'💬',yo:'- Responder por WhatsApp a quien pidió la guía o escribió\n- Ofrecer la sesión o la próxima clase',sis:'- Lista de guías pedidas con su origen (portada o ruleta · flyer)\n- Prospectos en el CRM',ir:[['👥 CRM · Guías pedidas','crm'],['🎁 Regalos','regalos']]},
   {n:4,t:'Sesión (puerta de entrada)',ico:'✨',yo:'- Dar la sesión (unas 15 por semana, por la mañana)\n- Cargar en la sesión el código del flyer de origen (único paso manual)\n- Pedir la reseña en Google Maps',sis:'- Turnos y señas desde la agenda web\n- Aviso por Telegram de cada turno\n- Suma sola a la meta de sesiones',ir:[['✨ Sesiones','sesiones'],['📅 Agenda','calendario']]},
@@ -17308,9 +17332,9 @@ const FJ_PASOS=[
   {n:7,t:'Multiplica',ico:'🌱',yo:'- Reseñas, testimonios y contenido con la comunidad\n- Alumnos que coordinan intercambios cuando no estoy\n- Aliados que derivan a la clase',sis:'- Metas de la temporada actualizadas\n- Seres con su historial completo',ir:[['💫 Seres','seres'],['📈 Metas','metas']]}
 ];
 const FJ_RUTINA=[
-  {t:'Cada día',ico:'☀️',x:'- 6:30 · leer el resumen de Telegram (turnos, clases, encuentros, guías, aliados, redes)\n- Mañana · sesiones (hasta 3)\n- Responder el mismo día las guías pedidas y los mensajes\n- 3 publicaciones en Instagram y 3 en TikTok\n- Visitar 1–2 aliados y anotar el estado en Aliados\n- Publicar en grupos de Facebook hasta llegar a la meta del día (encuentros de Barras, de Consciencia o sesiones), cargarlo en Estrategia → 👥 Grupos FB y revisar las ⏳ en revisión'},
+  {t:'Cada día',ico:'☀️',x:'- 6:30 · leer el resumen de Telegram (turnos, clases, encuentros, guías, aliados, redes)\n- Mañana · sesiones (hasta 3)\n- Responder el mismo día las guías pedidas y los mensajes\n- 3 publicaciones en Instagram y 3 en TikTok\n- Visitar 1–2 aliados: anotar el estado y lo que les mandaste (📨) en Aliados\n- Publicar en grupos de Facebook hasta llegar a la meta del día (encuentros de Barras, de Consciencia o sesiones), cargarlo en Estrategia → 👥 Grupos FB y revisar las ⏳ en revisión'},
   {t:'Cada 3 días',ico:'⭐',x:'- Abrir las reseñas de Google Maps (Accesos rápidos → Reseñas de Google)\n- Responder las nuevas y agradecer\n- Cargar el número en la meta (⭐ Actualizar): la meta es pasar las +100\n- Pedir la reseña al terminar cada sesión (botón en Sesiones: manda tu link de Google Maps por WhatsApp)\n- Las reseñas nuevas, a la web: así la landing se mantiene activa'},
-  {t:'Cada semana',ico:'📆',x:'- Planificar el contenido de la semana en el Planificador\n- Encuentro de Consciencia → cargar participantes\n- Decisión semanal de flyers: mover, redistribuir o enfocar según el panel\n- Seguimiento de los aliados «en conversación»'},
+  {t:'Cada semana',ico:'📆',x:'- Planificar el contenido de la semana en el Planificador\n- Encuentro de Consciencia → cargar participantes\n- Decisión semanal de flyers: mover, redistribuir o enfocar según el panel\n- Seguimiento de los aliados «en conversación»\n- Lives en TikTok / Instagram → al terminar, cargar los números en Estrategia → 🔴 Lives'},
   {t:'Cada 21 días',ico:'🔁',x:'- Intercambio de Barras → cargar participantes\n- Invitar a los alumnos nuevos'},
   {t:'Cada mes',ico:'🗓️',x:'- Clase grande (en enero y febrero, cada 15 días)\n- Después de cada clase: cargar en Agenda → Clase cuántos alumnos la hicieron\n- Mirar el Resumen de redes y las metas de la temporada\n- Ajustar la estrategia si algo no está funcionando'}
 ];
@@ -17371,20 +17395,20 @@ function _fjCaminosHtml(){
    Canales → Puertas → Queda en el sistema → Lo que hago yo → Resultado. Las líneas se dibujan con SVG
    después de pintar, midiendo la posición real de cada caja. */
 const FJM_COLS=[
-  {t:'1 · Canales',s:'por dónde me conocen',c:'#7A7260',n:[['redes','📱 Redes sociales','3+3 por día'],['flyer','📄 Flyers con QR','BUZ · ARR · CAB'],['sticker','📍 Stickers del tesoro','escondidos en la ciudad'],['aliado','🏨 Aliados','spas, hoteles, posadas'],['boca','🗣️ Boca a boca','alumnos y comunidad']]},
+  {t:'1 · Canales',s:'por dónde me conocen',c:'#7A7260',n:[['redes','📱 Redes sociales','3+3 por día',"redes"],['live','🔴 Lives','TikTok · Instagram · semanales',"lives"],['fbg','👥 Grupos de Facebook','publicaciones · meta del día',"fbgrupos"],['flyer','📄 Flyers con QR','BUZ · ARR · CAB',"flyers"],['sticker','📍 Stickers del tesoro','escondidos en la ciudad',"stickers"],['aliado','🏨 Aliados','spas, hoteles, posadas',"aliados"],['boca','🗣️ Boca a boca','alumnos y comunidad']]},
   {t:'2 · Puertas',s:'lo que la persona hace',c:'#5B9BD5',n:[['ruleta','🎡 Gira la ruleta','recibe una pregunta'],['guia','🎁 Pide la guía','deja nombre y WhatsApp'],['tesoro','🏆 Reclama un premio','sube su historia'],['wa','💬 Te escribe','por WhatsApp'],['agenda','📅 Reserva','en la agenda web']]},
   {t:'3 · Queda en el sistema',s:'y dónde lo ves',c:'#D4863A',n:[['pflyers','📊 Panel de flyers','escaneos y giros por código',"flyers"],['crm','👥 Guías pedidas','🔔 aviso Telegram',"crm"],['hist','🏆 Historial del tesoro','Instagram + premio',"historial"],['tuwa','📲 Tu WhatsApp','fuera del sistema'],['cal','📅 Agenda','🔔 aviso Telegram',"calendario"]]},
-  {t:'4 · Lo que hago yo',s:'el trabajo manual',c:'#C9A84C',n:[['decido','🧭 Decisión semanal','mover / reforzar flyers'],['escribo','✍️ Escribir el mismo día','ofrecer sesión o clase'],['premio','🎁 Entregar el premio','verificar historia'],['cargo','📝 Cargar la sesión','con código de flyer o aliado',"sesiones"],['sena','✅ Confirmar la seña','del turno']]},
+  {t:'4 · Lo que hago yo',s:'el trabajo manual',c:'#C9A84C',n:[['decido','🧭 Decisión semanal','mover / reforzar flyers'],['escribo','✍️ Escribir el mismo día','ofrecer sesión o clase'],['premio','🎁 Entregar el premio','verificar historia'],['cargo','📝 Cargar la sesión','con código de flyer o aliado',"sesiones"],['sena','✅ Confirmar la seña','del turno'],['anoto','👥 Anotar en Grupos FB','publicación · estado · quién llegó (+🙋)',"fbgrupos"],['livenum','🔴 Cargar el live','números al terminar',"lives"],['envio','📨 Envíos a aliados','qué mandé y qué preparar',"aliados"]]},
   {t:'5 · Resultado',s:'el recorrido que buscamos',c:'#3DAA6A',n:[['sesion','✨ Sesión','puerta de entrada',"sesiones"],['clase','🎓 Clase de Barras','el motor'],['comu','🤝 Comunidad','intercambios y encuentros',"encuentros"],['metas','📈 Metas de la temporada','se actualizan solas',"metas"]]}
 ];
 const FJM_LINKS=[
-  ['redes','guia'],['redes','wa'],['redes','agenda'],['flyer','ruleta'],['flyer','wa'],['sticker','tesoro'],['aliado','wa'],['aliado','clase'],['boca','wa'],['boca','agenda'],
+  ['redes','guia'],['redes','wa'],['redes','agenda'],['live','wa'],['live','agenda'],['fbg','wa'],['fbg','agenda'],['flyer','ruleta'],['flyer','wa'],['sticker','tesoro'],['aliado','wa'],['aliado','clase'],['boca','wa'],['boca','agenda'],
   ['ruleta','pflyers'],['ruleta','guia'],['guia','crm'],['tesoro','hist'],['wa','tuwa'],['agenda','cal'],
-  ['pflyers','decido'],['crm','escribo'],['hist','premio'],['tuwa','cargo'],['cal','sena'],
+  ['pflyers','decido'],['crm','escribo'],['hist','premio'],['tuwa','cargo'],['tuwa','anoto'],['cal','sena'],['envio','aliado'],
   ['escribo','sesion'],['escribo','clase'],['cargo','sesion'],['sena','sesion'],['premio','comu'],['decido','flyer'],
   ['sesion','clase'],['clase','comu'],['comu','metas'],['sesion','metas']
 ];
-const FJM_GENERAL={id:'fjm',cols:FJM_COLS,links:FJM_LINKS,nota:'la línea punteada vuelve atrás: la decisión semanal mejora los flyers'};
+const FJM_GENERAL={id:'fjm',cols:FJM_COLS,links:FJM_LINKS,nota:'la línea punteada vuelve atrás: la decisión semanal mejora los flyers y los envíos preparan a los aliados'};
 
 /* Mapa de la Búsqueda del tesoro (va en Búsqueda del tesoro → Resumen) */
 const FJM_TESORO={id:'tzm',nota:'la línea punteada vuelve atrás: cada historia publicada hace que más gente salga a buscar',
