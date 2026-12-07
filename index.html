@@ -776,6 +776,7 @@ th{background:rgba(28,26,46,.88)!important;}
         <button class="tab-btn"        id="contTabInstagram" onclick="setContSection('instagram')">📸 Instagram</button>
         <button class="tab-btn"        id="contTabTiktok"    onclick="setContSection('tiktok')">🎵 TikTok</button>
         <button class="tab-btn"        id="contTabDia"       onclick="setContSection('dia')">📆 Mejor día</button>
+        <button class="tab-btn"        id="contTabAuto"      onclick="setContSection('auto')">🤖 Automatizaciones</button>
         <button class="tab-btn"        id="contTabRedes"     onclick="setContSection('redes')">🗓 Planificador</button>
         <button class="tab-btn"        id="contTabManual"    onclick="setContSection('manual')">📖 Manual de Marca</button>
         <button class="tab-btn"        id="contTabGrabacion" onclick="setContSection('grabacion')">🎬 Guía de grabación</button>
@@ -789,6 +790,8 @@ th{background:rgba(28,26,46,.88)!important;}
       <div id="contTiktok" style="display:none"></div>
       <!-- Sub-tab: Mejor día (Instagram, TikTok y las dos juntas) -->
       <div id="contDia" style="display:none"></div>
+      <!-- Sub-tab: Automatizaciones n8n (tabla automatizaciones + configuracion cfg_automatizaciones, SQL 65) -->
+      <div id="contAuto" style="display:none"></div>
       <!-- Sub-tab: Redes Sociales -->
       <div id="contRedes" style="display:none"></div>
       <!-- Sub-tab: Manual de Marca -->
@@ -12420,7 +12423,7 @@ async function guiaGrabTilde(id,on){
 }
 function setContSection(tab){
   _contSection=tab;
-  ['resumen','instagram','tiktok','dia','redes','manual','grabacion','comunidad','generador'].forEach(t=>{
+  ['resumen','instagram','tiktok','dia','auto','redes','manual','grabacion','comunidad','generador'].forEach(t=>{
     const tabEl=document.getElementById('contTab'+t.charAt(0).toUpperCase()+t.slice(1));
     const contEl=document.getElementById('cont'+t.charAt(0).toUpperCase()+t.slice(1));
     if(tabEl)tabEl.classList.toggle('active',t===tab);
@@ -12431,6 +12434,7 @@ function setContSection(tab){
   if(tab==='instagram')renderContInstagram();
   if(tab==='tiktok')renderContTiktok();
   if(tab==='dia')renderContDia();
+  if(tab==='auto')renderContAuto();
   if(tab==='manual')renderContManual();
   if(tab==='grabacion')renderGuiaGrabacion();
   if(tab==='comunidad')renderComunidad();
@@ -15792,6 +15796,115 @@ async function renderContDia(){
     <b>Juntas</b> promedia el índice de Instagram y el de TikTok, así cada red pesa lo mismo aunque una tenga muchas más vistas. * = menos de 3 publicaciones ese día: tomalo con cuidado.
     Se usa el día en que se publicó (hora de tu compu). Los números vienen de la actualización automática de las 06:00.
   </div>`;
+}
+/* ── 🤖 AUTOMATIZACIONES (n8n) — pedido 07/12: comentarios de Instagram/TikTok → mandar la guía.
+   n8n corre afuera y entra SOLO por las funciones del SQL 65 (n8n_config / n8n_ya_enviado / n8n_registrar) con su clave propia.
+   Acá: palabras clave y mensajes (configuracion 'cfg_automatizaciones'), pausa general y el registro (tabla automatizaciones). */
+let _au={cfg:null,regs:[],per:30,error:''};
+const AU_ACC={mensaje_privado:'💬 Mensaje con la guía',respuesta_publica:'🗨️ Respuesta pública',ignorado:'➖ Ignorado'};
+async function _auCargar(){
+  const desde=_au.per?new Date(Date.now()-_au.per*864e5).toISOString():null;
+  let q=_sb.from('automatizaciones').select('id,data,created_at').order('created_at',{ascending:false}).limit(2000);
+  if(desde)q=q.gte('created_at',desde);
+  const [r,c]=await Promise.all([q,_sb.from('configuracion').select('data').eq('id','cfg_automatizaciones').maybeSingle()]);
+  _au.error=r.error?r.error.message:'';
+  _au.regs=(r.data||[]).map(x=>({id:x.id,...(x.data||{}),creado:x.created_at}));
+  _au.cfg=c.data?.data||{palabras:[],pausado:false};
+  if(!_au.cfg.palabras)_au.cfg.palabras=[];
+}
+function setAuPer(d){_au.per=d;renderContAuto();}
+async function renderContAuto(){
+  const el=document.getElementById('contAuto');if(!el)return;
+  el.innerHTML='<div style="color:var(--muted);padding:20px">Cargando…</div>';
+  await _auCargar();
+  const E=_igE,C=_au.cfg,R=_au.regs;
+  if(_au.error&&/automatizaciones/.test(_au.error)){el.innerHTML='<div class="card" style="padding:16px;color:var(--or)">Falta correr <b>65_automatizaciones_n8n.sql</b> en Supabase (SQL Editor → Run). Después volvé a esta pestaña.</div>';return;}
+  const ok=R.filter(x=>x.estado==='ok'),err=R.filter(x=>x.estado==='error');
+  const men=ok.filter(x=>x.accion==='mensaje_privado'),pub=ok.filter(x=>x.accion==='respuesta_publica');
+  const red=k=>men.filter(x=>x.red===k).length+' / '+pub.filter(x=>x.red===k).length;
+  const ult=R[0];
+  const hace=f=>{const m=Math.round((Date.now()-new Date(f))/6e4);return m<60?m+' min':m<1440?Math.round(m/60)+' h':Math.round(m/1440)+' d';};
+  const areas=[...new Set((regalos||[]).filter(g=>g.activo!==false&&g.area&&(!g.marca||g.marca==='jcc'||g.marca==='ambos')).map(g=>g.area))].sort();
+  const guiaDe=a=>(regalos||[]).find(g=>g.activo!==false&&g.area===a&&(!g.marca||g.marca==='jcc'||g.marca==='ambos'));
+  // por palabra y por publicación
+  const grp=(fn)=>{const m=new Map();ok.forEach(x=>{const k=fn(x);if(!k)return;const o=m.get(k)||{k,men:0,pub:0,red:x.red,link:x.post_link};if(x.accion==='mensaje_privado')o.men++;if(x.accion==='respuesta_publica')o.pub++;m.set(k,o);});return [...m.values()].sort((a,b)=>(b.men+b.pub)-(a.men+a.pub));};
+  const porPal=grp(x=>(x.palabra||'').toUpperCase()),porPost=grp(x=>x.post_id||x.post_link).slice(0,15);
+  el.innerHTML=`
+  <div class="tab-bar" style="margin-bottom:12px">${[[7,'7 días'],[30,'30 días'],[90,'90 días'],[0,'Todo']].map(([d,l])=>`<button class="tab-btn${_au.per===d?' active':''}" onclick="setAuPer(${d})">${l}</button>`).join('')}</div>
+  <div class="card" style="padding:12px 16px;margin-bottom:14px;display:flex;gap:12px;align-items:center;flex-wrap:wrap">
+    <div style="font-size:22px">${C.pausado?'⏸️':ult?'🟢':'⚪'}</div>
+    <div style="flex:1;min-width:220px;font-size:13px">${C.pausado?'<b>Automatizaciones en PAUSA.</b> n8n no manda nada hasta que las reactives.':ult?`<b>Funcionando.</b> Último movimiento hace ${hace(ult.creado)} (${E(ult.red||'')} · ${E(AU_ACC[ult.accion]||ult.accion||'')}).`:'<b>Todavía sin movimientos.</b> Cuando n8n esté conectado, acá vas a ver cada guía que mande.'}</div>
+    <button class="btn ${C.pausado?'btn-p':'btn-s'} btn-sm" onclick="auPausa()">${C.pausado?'▶️ Reactivar':'⏸️ Pausar todo'}</button>
+  </div>
+  <div class="kpi-grid">
+    <div class="kc go"><div class="ki">💬</div><div class="kl">Guías por mensaje</div><div class="kv">${men.length}</div><div class="ks">a quien comentó</div></div>
+    <div class="kc bl"><div class="ki">🗨️</div><div class="kl">Respuestas públicas</div><div class="kv">${pub.length}</div><div class="ks">en los comentarios</div></div>
+    <div class="kc pu"><div class="ki">📸🎵</div><div class="kl">Instagram · TikTok</div><div class="kv" style="font-size:20px">${red('instagram')} · ${red('tiktok')}</div><div class="ks">mensajes / respuestas</div></div>
+    <div class="kc ${err.length?'rd':'gr'}"><div class="ki">${err.length?'⚠️':'✅'}</div><div class="kl">Errores</div><div class="kv">${err.length}</div><div class="ks">${err.length?'revisá la lista de abajo':'todo bien'}</div></div>
+  </div>
+
+  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:14px;margin-bottom:16px">
+    <div class="card" style="padding:14px 16px">
+      <div style="font-size:12px;font-weight:700;color:var(--gold);text-transform:uppercase;letter-spacing:.5px;margin-bottom:6px">🔑 Palabras clave</div>
+      <div style="font-size:12px;color:var(--muted);margin-bottom:10px">Si alguien comenta esta palabra, n8n le manda la guía de esa área (en su idioma). Las guías salen de <b>Regalos</b>.</div>
+      ${C.palabras.map((w,i)=>{const g=guiaDe(w.area);return `<div style="display:flex;gap:6px;align-items:center;margin-bottom:6px;flex-wrap:wrap">
+        <input value="${E(w.palabra||'')}" onchange="auPal(${i},'palabra',this.value.toUpperCase().trim())" style="width:130px;font-weight:700;text-transform:uppercase" placeholder="PALABRA">
+        <select onchange="auPal(${i},'area',this.value)" style="width:150px"><option value="">Área…</option>${[...new Set([...areas,w.area].filter(Boolean))].map(a=>`<option ${a===w.area?'selected':''}>${E(a)}</option>`).join('')}</select>
+        <label style="font-size:12px;display:flex;gap:4px;align-items:center"><input type="checkbox" ${w.activo!==false?'checked':''} onchange="auPal(${i},'activo',this.checked)"> activa</label>
+        <button class="btn btn-s btn-sm" onclick="auPalBorrar(${i})">🗑</button>
+        <div style="flex-basis:100%;font-size:11px;color:${g?'var(--muted)':'var(--or)'}">${g?'📄 '+E(g.nombre||'Guía')+((g.pdfUrl_pt||g.pdfUrl)?'':' · ⚠️ sin link'):'⚠️ No hay guía activa para esta área en Regalos'}</div>
+      </div>`;}).join('')||'<div style="font-size:12.5px;color:var(--muted)">Sin palabras todavía.</div>'}
+      <button class="btn btn-s btn-sm" style="margin-top:6px" onclick="auPalNueva()">+ Palabra</button>
+    </div>
+    <div class="card" style="padding:14px 16px">
+      <div style="font-size:12px;font-weight:700;color:var(--gold);text-transform:uppercase;letter-spacing:.5px;margin-bottom:6px">✉️ Mensajes</div>
+      <div style="font-size:12px;color:var(--muted);margin-bottom:8px">{guia} = nombre de la guía · {link} = link de la guía · {nombre} = nombre de la persona (si Instagram lo da)</div>
+      <label style="font-size:12px">Mensaje privado (español)</label><textarea id="auMsgEs" rows="2" style="width:100%">${E(C.mensaje_es||'¡Hola! Acá tenés la guía {guia} 🙌 {link}')}</textarea>
+      <label style="font-size:12px">Mensaje privado (portugués)</label><textarea id="auMsgPt" rows="2" style="width:100%">${E(C.mensaje_pt||'Oi! Aqui está o guia {guia} 🙌 {link}')}</textarea>
+      <label style="font-size:12px">Respuestas públicas en Instagram (una por línea, se van alternando)</label><textarea id="auResp" rows="3" style="width:100%">${E((C.respuestas||['¡Te la mandé por mensaje! 🙌','¡Listo, revisá tus mensajes! ✨','¡Enviada! Contame qué te generó 🙏']).join('\n'))}</textarea>
+      <label style="font-size:12px">Respuesta pública en TikTok (TikTok no deja mandar mensaje privado)</label><input id="auRespTt" style="width:100%" value="${E(C.respuesta_tiktok||'¡Te dejé la guía en el link de mi perfil! 🙌')}">
+      <button class="btn btn-p btn-sm" style="margin-top:10px" onclick="auGuardarMsgs()">💾 Guardar mensajes</button>
+    </div>
+  </div>
+
+  ${porPal.length||porPost.length?`<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px;margin-bottom:16px">
+    <div class="card" style="padding:14px 16px"><div style="font-size:12px;font-weight:700;color:var(--gold);text-transform:uppercase;letter-spacing:.5px;margin-bottom:8px">Por palabra</div>
+      ${porPal.map(x=>`<div style="display:flex;justify-content:space-between;font-size:13px;padding:4px 0;border-bottom:1px solid var(--border)"><b>${E(x.k)}</b><span>💬 ${x.men} · 🗨️ ${x.pub}</span></div>`).join('')}</div>
+    <div class="card" style="padding:14px 16px"><div style="font-size:12px;font-weight:700;color:var(--gold);text-transform:uppercase;letter-spacing:.5px;margin-bottom:8px">Qué publicaciones traen más guías</div>
+      ${porPost.map(x=>`<div style="display:flex;justify-content:space-between;gap:8px;font-size:13px;padding:4px 0;border-bottom:1px solid var(--border)"><span>${x.red==='tiktok'?'🎵':'📸'} ${x.link?`<a href="${E(x.link)}" target="_blank" rel="noopener" style="color:var(--gl)">ver publicación</a>`:E(String(x.k).slice(0,24))}</span><span>💬 ${x.men} · 🗨️ ${x.pub}</span></div>`).join('')}</div>
+  </div>`:''}
+
+  <div style="font-size:12px;font-weight:700;color:var(--gold);text-transform:uppercase;letter-spacing:.5px;margin-bottom:8px">📋 Registro (últimos ${Math.min(R.length,100)})</div>
+  ${R.length?`<div style="overflow-x:auto"><table><thead><tr><th>Cuándo</th><th>Red</th><th>Usuario</th><th>Palabra</th><th>Qué hizo</th><th>Estado</th><th>Comentario</th></tr></thead><tbody>
+    ${R.slice(0,100).map(x=>`<tr><td style="white-space:nowrap">${new Date(x.creado).toLocaleString('es-AR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})}</td><td>${x.red==='tiktok'?'🎵':'📸'}</td><td>${E(x.usuario||'')}</td><td><b>${E(x.palabra||'')}</b></td><td>${E(AU_ACC[x.accion]||x.accion||'')}</td>
+      <td>${x.estado==='ok'?'✅':`<span style="color:var(--red)" title="${E(x.error||'')}">⚠️ ${E(String(x.error||'error').slice(0,60))}</span>`}</td><td style="font-size:12px;color:var(--muted);max-width:260px">${E(String(x.comentario||'').slice(0,90))}${x.post_link?` · <a href="${E(x.post_link)}" target="_blank" rel="noopener" style="color:var(--gl)">post</a>`:''}</td></tr>`).join('')}
+  </tbody></table></div>`:'<div style="font-size:12.5px;color:var(--muted)">Sin registros en este período.</div>'}
+
+  <details style="margin-top:18px"><summary style="cursor:pointer;font-size:13px;font-weight:700">🔌 Datos para conectar n8n (para quien arma la automatización)</summary>
+    <div style="font-size:12.5px;line-height:1.7;margin-top:8px">
+      Base: <code>${E(SUPA_URL)}/rest/v1/rpc/</code> · encabezados <code>apikey</code> y <code>Authorization: Bearer</code> con la <b>clave pública</b> del sistema (la misma de la web).<br>
+      Las tres funciones reciben la <b>clave de n8n</b> (la muestra el SQL 65 al correrlo; no está en esta página):<br>
+      • <code>POST n8n_config</code> {"p_clave"} → palabras activas, link de la guía (es/pt/en), mensajes, respuestas y si está en pausa.<br>
+      • <code>POST n8n_ya_enviado</code> {"p_clave","p_red","p_usuario","p_palabra"} → true si ya se le mandó.<br>
+      • <code>POST n8n_registrar</code> {"p_clave","p_datos":{red, tipo:"comentario", accion:"mensaje_privado"|"respuesta_publica"|"ignorado", estado:"ok"|"error", usuario, palabra, area, idioma, post_id, post_link, comentario, error}}.<br>
+      Si <code>pausado</code> es true, n8n no tiene que mandar nada. No usar la clave maestra (service key) de Supabase.
+    </div>
+  </details>`;
+}
+async function _auGuardar(msg){
+  const {error}=await _sb.from('configuracion').upsert({id:'cfg_automatizaciones',data:{..._au.cfg,actualizado:new Date().toISOString()},updated_at:new Date().toISOString()});
+  if(error){toast('⚠️ No se pudo guardar: '+error.message,'err');return false;}
+  if(msg)toast(msg);return true;
+}
+async function auPal(i,k,v){_au.cfg.palabras[i][k]=v;if(await _auGuardar('✓ Guardado'))renderContAuto();}
+async function auPalNueva(){_au.cfg.palabras.push({id:'p'+Date.now().toString(36),palabra:'',area:'',activo:true});await _auGuardar();renderContAuto();}
+async function auPalBorrar(i){if(!confirm('¿Borrar la palabra «'+(_au.cfg.palabras[i].palabra||'')+'»?'))return;_au.cfg.palabras.splice(i,1);await _auGuardar('🗑 Palabra borrada');renderContAuto();}
+async function auPausa(){_au.cfg.pausado=!_au.cfg.pausado;if(await _auGuardar(_au.cfg.pausado?'⏸️ Automatizaciones en pausa':'▶️ Automatizaciones activas'))renderContAuto();}
+async function auGuardarMsgs(){
+  const v=id=>document.getElementById(id).value.trim();
+  _au.cfg.mensaje_es=v('auMsgEs');_au.cfg.mensaje_pt=v('auMsgPt');_au.cfg.respuesta_tiktok=v('auRespTt');
+  _au.cfg.respuestas=v('auResp').split('\n').map(x=>x.trim()).filter(Boolean);
+  await _auGuardar('✓ Mensajes guardados');
 }
 async function _ttApi(accion){
   const {data:{session}}=await _sb.auth.getSession();
