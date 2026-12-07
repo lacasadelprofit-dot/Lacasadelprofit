@@ -775,6 +775,7 @@ th{background:rgba(28,26,46,.88)!important;}
         <button class="tab-btn active" id="contTabResumen"   onclick="setContSection('resumen')">📊 Resumen</button>
         <button class="tab-btn"        id="contTabInstagram" onclick="setContSection('instagram')">📸 Instagram</button>
         <button class="tab-btn"        id="contTabTiktok"    onclick="setContSection('tiktok')">🎵 TikTok</button>
+        <button class="tab-btn"        id="contTabDia"       onclick="setContSection('dia')">📆 Mejor día</button>
         <button class="tab-btn"        id="contTabRedes"     onclick="setContSection('redes')">🗓 Planificador</button>
         <button class="tab-btn"        id="contTabManual"    onclick="setContSection('manual')">📖 Manual de Marca</button>
         <button class="tab-btn"        id="contTabGrabacion" onclick="setContSection('grabacion')">🎬 Guía de grabación</button>
@@ -786,6 +787,8 @@ th{background:rgba(28,26,46,.88)!important;}
       <div id="contInstagram" style="display:none"></div>
       <!-- Sub-tab: TikTok automático (api/tiktok + tabla redes_metricas) -->
       <div id="contTiktok" style="display:none"></div>
+      <!-- Sub-tab: Mejor día (Instagram, TikTok y las dos juntas) -->
+      <div id="contDia" style="display:none"></div>
       <!-- Sub-tab: Redes Sociales -->
       <div id="contRedes" style="display:none"></div>
       <!-- Sub-tab: Manual de Marca -->
@@ -12417,7 +12420,7 @@ async function guiaGrabTilde(id,on){
 }
 function setContSection(tab){
   _contSection=tab;
-  ['resumen','instagram','tiktok','redes','manual','grabacion','comunidad','generador'].forEach(t=>{
+  ['resumen','instagram','tiktok','dia','redes','manual','grabacion','comunidad','generador'].forEach(t=>{
     const tabEl=document.getElementById('contTab'+t.charAt(0).toUpperCase()+t.slice(1));
     const contEl=document.getElementById('cont'+t.charAt(0).toUpperCase()+t.slice(1));
     if(tabEl)tabEl.classList.toggle('active',t===tab);
@@ -12427,6 +12430,7 @@ function setContSection(tab){
   if(tab==='redes')renderMktContenido();
   if(tab==='instagram')renderContInstagram();
   if(tab==='tiktok')renderContTiktok();
+  if(tab==='dia')renderContDia();
   if(tab==='manual')renderContManual();
   if(tab==='grabacion')renderGuiaGrabacion();
   if(tab==='comunidad')renderComunidad();
@@ -14585,7 +14589,7 @@ async function _encCargar(){
   return true;
 }
 const ENC_VISTAS={
-  consciencia:[['lista','📋 Encuentros'],['vision','🧭 Visión'],['datos','📊 Datos'],['plan','🗓 Planificación'],['hilo','🧵 Hilo'],['caja','💰 Caja']],
+  consciencia:[['lista','📋 Encuentros'],['vision','🧭 Visión'],['datos','📊 Datos'],['plan','🗓 Planificación'],['hilo','🧵 Hilo'],['flyers','📄 Flyers'],['caja','💰 Caja']],
   barras:[['lista','📋 Encuentros'],['caja','💰 Caja'],['personas','👥 Personas']]
 };
 function setEncFiltro(f){_encFiltro=f;if(!(ENC_VISTAS[f]||[]).some(([v])=>v===_encVista))_encVista='lista';renderEnc(true);}
@@ -14875,6 +14879,7 @@ function _encAddTag(t){const i=document.getElementById('eTags');const a=_encTags
 function _encRenderConsc(){
   const el=document.getElementById('encPanelConsc');
   const v=_encVista;
+  if(v==='flyers'){el.innerHTML='<div id="cnsFlyers"><div style="color:var(--muted);padding:20px">Cargando…</div></div>';renderConsFlyers();return;}
   el.innerHTML=v==='caja'?_encVistaCaja(_encFiltro):v==='personas'?_encVistaPersonas():v==='vision'?_encVistaVision():v==='datos'?_encVistaDatos():v==='plan'?_encVistaPlan():(_encEtiquetando?_encVistaEtiquetar():_encVistaHilo());
 }
 
@@ -15735,6 +15740,59 @@ async function _ttCargar(){
   _tt.cuenta=(data||[]).filter(r=>r.id.startsWith('tt-cuenta-')).map(r=>r.data).sort((a,b)=>a.fecha.localeCompare(b.fecha));
   _tt.sync=(data||[]).find(r=>r.id==='tt-sync')?.data||null;_tt.cargado=true;
 }
+/* ── 📆 MEJOR DÍA (pedido 07/12): qué día de la semana funciona mejor el contenido, Instagram y TikTok por separado y juntos.
+   Usa los datos de los sync automáticos (redes_metricas post-* y tt-post-*). Se compara con la MEDIANA para que un viral no engañe.
+   Índice 100 = un día normal de esa red; juntas = promedio de los índices de las dos redes (cada red pesa lo mismo). */
+let _diaPer=90;
+function setDiaPer(d){_diaPer=d;renderContDia();}
+async function renderContDia(){
+  const el=document.getElementById('contDia');if(!el)return;
+  if(!_ig.cargado||!_tt.cargado){el.innerHTML='<div style="color:var(--muted);padding:20px">Cargando Instagram y TikTok…</div>';await Promise.all([_ig.cargado?0:_igCargar(),_tt.cargado?0:_ttCargar()]);}
+  const desde=_diaPer?new Date(Date.now()-_diaPer*864e5):null;
+  const med=a=>{if(!a.length)return null;const b=[...a].sort((x,y)=>x-y),m=b.length>>1;return b.length%2?b[m]:(b[m-1]+b[m])/2;};
+  const prom=a=>a.length?a.reduce((s,x)=>s+x,0)/a.length:null;
+  const ORD=[1,2,3,4,5,6,0];
+  const red=(posts,camp,valFn)=>{
+    const P=posts.filter(p=>p.fecha&&(+p[camp]||0)>0&&(!desde||new Date(p.fecha)>=desde)).map(p=>({d:new Date(p.fecha).getDay(),v:+p[camp],i:valFn(p)}));
+    const tot=med(P.map(x=>x.v));
+    const dias=ORD.map(d=>{const a=P.filter(x=>x.d===d),m=med(a.map(x=>x.v));const iv=a.map(x=>x.i).filter(x=>x!=null);
+      return {d,n:a.length,med:m,prom:prom(a.map(x=>x.v)),idx:m!=null&&tot?Math.round(m*100/tot):null,inter:iv.length?prom(iv):null};});
+    return {n:P.length,tot,dias};
+  };
+  const IG=red(_ig.posts,'alcance',_igValor),TT=red(_tt.posts,'vistas',_ttValor);
+  const J=ORD.map((d,k)=>{const a=IG.dias[k],b=TT.dias[k],ok=[a,b].filter(x=>x.idx!=null&&x.n>0);return {d,n:a.n+b.n,idx:ok.length?Math.round(ok.reduce((s,x)=>s+x.idx,0)/ok.length):null,solo:ok.length===1};});
+  const N=v=>v==null?'—':Math.round(v).toLocaleString('es-AR');
+  const fiable=x=>x.n>=3;
+  const mejor=arr=>{const c=arr.filter(x=>x.idx!=null&&fiable(x));if(!c.length)return null;return [...c].sort((a,b)=>b.idx-a.idx);};
+  const mI=mejor(IG.dias),mT=mejor(TT.dias),mJ=mejor(J);
+  const nom=d=>IG_DIAS[d];
+  const color=i=>i==null?'var(--muted)':i>=120?'#5DD89A':i<=80?'#E07A5F':'var(--text)';
+  const barra=(i,c)=>i==null?'':`<div style="height:6px;border-radius:3px;background:var(--border);margin-top:4px"><div style="height:6px;border-radius:3px;width:${Math.min(100,Math.round(i/2))}%;background:${c}"></div></div>`;
+  const celda=(x,c,uni)=>x.n?`<td style="text-align:right;white-space:nowrap">${x.n}</td><td style="text-align:right;white-space:nowrap">${N(x.med)}${fiable(x)?'':' <span title="Pocas publicaciones: tomalo con cuidado" style="color:var(--muted)">*</span>'}</td><td style="min-width:90px"><b style="color:${color(x.idx)}">${x.idx??'—'}</b>${barra(x.idx,c)}</td>`:'<td style="text-align:right;color:var(--muted)">0</td><td style="color:var(--muted)">sin publicar</td><td></td>';
+  const conc=(t,m,ico)=>m?`<div>${ico} <b>${t}:</b> mejor <b>${nom(m[0].d)}</b> (${m[0].idx})${m[1]?` y ${nom(m[1].d)} (${m[1].idx})`:''} · más flojo <b>${nom(m[m.length-1].d)}</b> (${m[m.length-1].idx})</div>`:`<div>${ico} <b>${t}:</b> todavía no hay suficientes publicaciones (hacen falta 3 o más en al menos un día).</div>`;
+  const nunca=[...new Set([...IG.dias.filter(x=>!x.n).map(x=>nom(x.d)),...TT.dias.filter(x=>!x.n).map(x=>nom(x.d))])];
+  el.innerHTML=`
+  <div class="tab-bar" style="margin-bottom:12px">${[[30,'30 días'],[90,'90 días'],[180,'6 meses'],[365,'1 año'],[0,'Todo']].map(([d,l])=>`<button class="tab-btn${_diaPer===d?' active':''}" onclick="setDiaPer(${d})">${l}</button>`).join('')}</div>
+  <div class="kpi-grid">
+    <div class="kc pu"><div class="ki">📸</div><div class="kl">Instagram</div><div class="kv">${mI?nom(mI[0].d):'—'}</div><div class="ks">${IG.n} publicaciones · alcance normal ${N(IG.tot)}</div></div>
+    <div class="kc bl"><div class="ki">🎵</div><div class="kl">TikTok</div><div class="kv">${mT?nom(mT[0].d):'—'}</div><div class="ks">${TT.n} videos · vistas normales ${N(TT.tot)}</div></div>
+    <div class="kc go"><div class="ki">📆</div><div class="kl">Las dos juntas</div><div class="kv">${mJ?nom(mJ[0].d):'—'}</div><div class="ks">${mJ?'índice '+mJ[0].idx+' (100 = día normal)':'faltan datos'}</div></div>
+  </div>
+  <div class="card" style="padding:14px 16px;margin-bottom:16px;font-size:13px;line-height:1.8">
+    ${conc('Instagram',mI,'📸')}${conc('TikTok',mT,'🎵')}${conc('Las dos juntas',mJ,'📆')}
+    ${nunca.length?`<div>🧪 <b>Días sin probar</b> en este período: ${nunca.join(', ')}. Vale la pena publicar alguna vez ahí para comparar.</div>`:''}
+  </div>
+  <div style="overflow-x:auto"><table>
+    <thead><tr><th rowspan="2">Día</th><th colspan="3" style="text-align:center;color:#C13584">📸 Instagram · alcance</th><th colspan="3" style="text-align:center;color:#21A0B8">🎵 TikTok · vistas</th><th rowspan="2">📆 Juntas</th></tr>
+    <tr><th style="text-align:right">Publ.</th><th style="text-align:right">Normal</th><th>Índice</th><th style="text-align:right">Videos</th><th style="text-align:right">Normal</th><th>Índice</th></tr></thead>
+    <tbody>${ORD.map((d,k)=>{const j=J[k];return `<tr><td style="font-weight:700">${nom(d)}</td>${celda(IG.dias[k],'#C13584')}${celda(TT.dias[k],'#21A0B8')}<td style="min-width:100px"><b style="color:${color(j.idx)};font-size:15px">${j.idx??'—'}</b>${j.solo?' <span style="font-size:11px;color:var(--muted)">(una red)</span>':''}${barra(j.idx,'var(--gold)')}</td></tr>`;}).join('')}</tbody>
+  </table></div>
+  <div style="font-size:11.5px;color:var(--muted);margin-top:10px;line-height:1.6">
+    <b>Cómo leerlo:</b> «Normal» es la <b>mediana</b> de ese día (la publicación del medio), así un viral suelto no engaña. El <b>índice</b> compara ese día con lo normal de esa red: 100 = igual que siempre, 150 = la mitad más, 70 = un 30% menos.
+    <b>Juntas</b> promedia el índice de Instagram y el de TikTok, así cada red pesa lo mismo aunque una tenga muchas más vistas. * = menos de 3 publicaciones ese día: tomalo con cuidado.
+    Se usa el día en que se publicó (hora de tu compu). Los números vienen de la actualización automática de las 06:00.
+  </div>`;
+}
 async function _ttApi(accion){
   const {data:{session}}=await _sb.auth.getSession();
   const r=await fetch('/api/tiktok?accion='+accion,{method:'POST',headers:{'Authorization':'Bearer '+(session?.access_token||'')}});
@@ -16270,6 +16328,31 @@ const FBG_RES={consulto:'Consultó',agendo:'Agendó',vino:'Vino / hizo la sesió
 const FBG_EST={publicada:{l:'Publicada',i:'✅',c:'#3DAA6A'},revision:{l:'En revisión',i:'⏳',c:'#D4863A'},rechazada:{l:'Rechazada',i:'⛔',c:'#C0392B'},borrada:{l:'La borraron',i:'🗑',c:'#888'}};
 const _fbgEst=c=>c.estado||'publicada';
 let _fbg=null,_fbgBase=null,_fbgPer='mes',_fbgAbierto=null;
+/* Filtros y orden de la tabla de grupos (pedido 03/12). Prioridad e idioma se leen de la nota («ALTA · … · PT»). */
+let _fbgF={q:'',prio:'',unido:'',idi:'',act:'',tam:''},_fbgOrd={k:'miembros',d:-1};
+const _fbgPrio=g=>((g.nota||'').match(/\b(ALTA|MEDIA|BAJA)\b/)||[])[1]||'';
+const _fbgIdi=g=>{const n=' '+(g.nota||'')+' ';return ['PT','ES','EN'].filter(x=>new RegExp('[^A-Za-z]'+x+'[^A-Za-z]').test(n));};
+function _fbgLista(G,C,L){
+  const f=_fbgF,hoy=_fbgHoy(),q=_fbgNorm(f.q);
+  let A=G.map(g=>{const cg=C.filter(c=>c.g===g.id),lg=L.filter(x=>x.g===g.id),ult=_fbg.comentarios.filter(c=>c.g===g.id).map(c=>c.f).sort().pop()||'';
+    return {g,cg,lg,ult,dias:ult?Math.round((new Date(hoy)-new Date(ult))/864e5):null};});
+  A=A.filter(({g,cg,ult,dias})=>{
+    if(q&&!_fbgNorm(g.nombre+' '+(g.nota||'')).includes(q))return false;
+    if(f.prio&&_fbgPrio(g)!==f.prio)return false;
+    if(f.unido==='si'&&!g.unido)return false;if(f.unido==='no'&&g.unido)return false;
+    if(f.idi&&!_fbgIdi(g).includes(f.idi))return false;
+    const m=+g.miembros||0;
+    if(f.tam==='s'&&!(m>0&&m<1000))return false;if(f.tam==='m'&&!(m>=1000&&m<10000))return false;if(f.tam==='l'&&!(m>=10000))return false;if(f.tam==='0'&&m)return false;
+    if(f.act==='con'&&!cg.length)return false;if(f.act==='sin'&&cg.length)return false;
+    if(f.act==='rev'&&!_fbg.comentarios.some(c=>c.g===g.id&&_fbgEst(c)==='revision'))return false;
+    if(f.act==='olv'&&!(g.unido&&(dias==null||dias>7)))return false;
+    return true;});
+  const K={nombre:x=>_fbgNorm(x.g.nombre),miembros:x=>+x.g.miembros||0,total:x=>x.cg.length,ult:x=>x.ult||'',llegaron:x=>x.lg.length,conv:x=>x.cg.length?x.lg.length/x.cg.length:-1,prio:x=>({ALTA:3,MEDIA:2,BAJA:1}[_fbgPrio(x.g)]||0)};
+  const k=K[_fbgOrd.k]||K.miembros;
+  A.sort((a,b)=>{const x=k(a),y=k(b);return (typeof x==='number'?x-y:String(x).localeCompare(String(y)))*_fbgOrd.d||_fbgNorm(a.g.nombre).localeCompare(_fbgNorm(b.g.nombre));});
+  return A;
+}
+function _fbgOrdenar(k){_fbgOrd=_fbgOrd.k===k?{k,d:-_fbgOrd.d}:{k,d:k==='nombre'?1:-1};renderFbGrupos();}
 async function _fbgCargar(){
   if(_fbg)return _fbg;
   try{const {data}=await _sb.from('configuracion').select('data').eq('id',FBG_ID).maybeSingle();
@@ -16322,9 +16405,8 @@ async function renderFbGrupos(){
           <button class="btn btn-s btn-sm" style="padding:1px 7px" onclick="fbgEstado('${c.id}','rechazada')">⛔ Rechazada</button></span></div>`;}).join('')}
   </div>`:'';
   const porTipo=Object.entries(FBG_TIPOS).map(([k,t])=>`<span style="font-size:12px;margin-right:12px">${t.i} ${t.l}: <b>${C.filter(c=>c.tipo===k).length}</b> com. · <b>${L.filter(x=>x.tipo===k).length}</b> pers.</span>`).join('');
-  const filas=G.map(g=>{
-    const cg=C.filter(c=>c.g===g.id),lg=L.filter(x=>x.g===g.id),ult=_fbg.comentarios.filter(c=>c.g===g.id).map(c=>c.f).sort().pop()||'';
-    const dias=ult?Math.round((new Date(_fbgHoy())-new Date(ult))/864e5):null;
+  const LST=_fbgLista(G,C,L),hayF=Object.values(_fbgF).some(Boolean);
+  const filas=LST.map(({g,cg,lg,ult,dias})=>{
     const tipos=Object.entries(FBG_TIPOS).map(([k,t])=>`<button class="btn btn-s btn-sm" title="Nueva publicación: ${t.l}" style="border-color:${t.c};padding:3px 7px" onclick="fbgComentar('${g.id}','${k}')">${t.i} ${cg.filter(c=>c.tipo===k).length}</button>`).join(' ');
     const abierto=_fbgAbierto===g.id;
     const hist=g.miembrosHist||[],prev=hist.length>1?hist[hist.length-2]:null;
@@ -16359,10 +16441,22 @@ async function renderFbGrupos(){
     </div>
     <div style="margin-bottom:12px">${porTipo}</div>
     <div style="font-size:12px;color:var(--muted);margin-bottom:8px">Tocá ${Object.values(FBG_TIPOS).map(t=>t.i+' '+t.l).join(' · ')} para sumar una publicación (con su link, para seguirla después en ▼ Ver). +🙋 cuando alguien te escribe o agenda diciendo que te vio en ese grupo.</div>
+    ${(()=>{const sel=(k,ops,todo)=>`<select onchange="_fbgF.${k}=this.value;renderFbGrupos()" style="height:30px;font-size:12px;padding:0 6px;border-radius:6px;background:${_fbgF[k]?'rgba(201,168,76,.15)':'var(--card)'};color:var(--text);border:1px solid ${_fbgF[k]?'var(--gold)':'var(--border)'}"><option value="">${todo}</option>${ops.map(([v,l])=>`<option value="${v}" ${_fbgF[k]===v?'selected':''}>${l}</option>`).join('')}</select>`;
+      const mF=LST.reduce((s,x)=>s+(+x.g.miembros||0),0);
+      return `<div class="card" style="padding:8px 10px;margin-bottom:8px;display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+        <input id="fbgBuscar" placeholder="🔎 Buscar grupo, tema, ciudad…" value="${E(_fbgF.q)}" oninput="_fbgF.q=this.value;clearTimeout(window._fbgT);window._fbgT=setTimeout(()=>{renderFbGrupos().then(()=>{const x=document.getElementById('fbgBuscar');if(x){x.focus();x.setSelectionRange(x.value.length,x.value.length);}});},350)" style="height:30px;font-size:12px;padding:0 8px;border-radius:6px;flex:1;min-width:170px;background:var(--card);color:var(--text);border:1px solid ${_fbgF.q?'var(--gold)':'var(--border)'}">
+        ${sel('prio',[['ALTA','🔥 Alta'],['MEDIA','Media'],['BAJA','Baja']],'Prioridad: todas')}
+        ${sel('unido',[['si','✓ Estoy'],['no','+ No me uní']],'Unido: todos')}
+        ${sel('tam',[['l','10.000 o más'],['m','1.000 a 10.000'],['s','menos de 1.000'],['0','sin dato']],'Miembros: todos')}
+        ${sel('idi',[['PT','Portugués'],['ES','Español'],['EN','Inglés']],'Idioma: todos')}
+        ${sel('act',[['con','Con publicaciones (período)'],['sin','Sin publicaciones (período)'],['rev','⏳ Con algo en revisión'],['olv','😴 Estoy y no publico hace +7 días']],'Actividad: todas')}
+        ${hayF?`<button class="btn btn-s btn-sm" onclick="_fbgF={q:'',prio:'',unido:'',idi:'',act:'',tam:''};renderFbGrupos()">✕ Limpiar</button>`:''}
+        <span style="font-size:12px;color:var(--muted);margin-left:auto">Mostrando <b style="color:var(--text)">${LST.length}</b> de ${G.length} grupos · <b style="color:var(--text)">${fmtN(mF)}</b> personas</span>
+      </div>`;})()}
     <div class="card" style="padding:6px;overflow-x:auto">
       <table style="width:100%;border-collapse:collapse;font-size:13px">
-        <thead><tr style="font-size:11px;color:var(--muted);text-align:left"><th style="padding:6px">Grupo</th><th style="padding:6px;text-align:right">Miembros</th><th style="padding:6px">+1 comentario por tipo</th><th style="padding:6px">Total</th><th style="padding:6px">Último</th><th style="padding:6px">Llegaron</th><th style="padding:6px">Conv.</th><th></th></tr></thead>
-        <tbody>${filas||'<tr><td colspan="8"style="padding:20px;text-align:center;color:var(--muted)">Todavía no cargaste grupos. Sumá el primero abajo.</td></tr>'}</tbody>
+        <thead><tr style="font-size:11px;color:var(--muted);text-align:left">${[['nombre','Grupo',''],['miembros','Miembros','right'],[null,'+1 publicación por tipo',''],['total','Total','center'],['ult','Último',''],['llegaron','Llegaron','center'],['conv','Conv.','center']].map(([k,l,al])=>k?`<th style="padding:6px;cursor:pointer;white-space:nowrap;${al?'text-align:'+al:''}" title="Ordenar" onclick="_fbgOrdenar('${k}')">${l} ${_fbgOrd.k===k?(_fbgOrd.d>0?'▲':'▼'):'<span style="opacity:.35">↕</span>'}</th>`:`<th style="padding:6px">${l}</th>`).join('')}<th></th></tr></thead>
+        <tbody>${filas||`<tr><td colspan="8" style="padding:20px;text-align:center;color:var(--muted)">${G.length?'Ningún grupo con esos filtros.':'Todavía no cargaste grupos. Sumá el primero abajo.'}</td></tr>`}</tbody>
       </table>
     </div>
     <div class="card" style="padding:12px;margin-top:12px">
@@ -17403,14 +17497,14 @@ const FJM_COLS=[
   {t:'2 · Puertas',s:'lo que la persona hace',c:'#5B9BD5',n:[['ruleta','🎡 Gira la ruleta','recibe una pregunta'],['guia','🎁 Pide la guía','deja nombre y WhatsApp'],['tesoro','🏆 Reclama un premio','sube su historia'],['wa','💬 Te escribe','por WhatsApp'],['agenda','📅 Reserva','en la agenda web']]},
   {t:'3 · Queda en el sistema',s:'y dónde lo ves',c:'#D4863A',n:[['pflyers','📊 Panel de flyers','escaneos y giros por código',"flyers"],['crm','👥 Guías pedidas','🔔 aviso Telegram',"crm"],['hist','🏆 Historial del tesoro','Instagram + premio',"historial"],['tuwa','📲 Tu WhatsApp','fuera del sistema'],['cal','📅 Agenda','🔔 aviso Telegram',"calendario"]]},
   {t:'4 · Lo que hago yo',s:'el trabajo manual',c:'#C9A84C',n:[['decido','🧭 Decisión semanal','mover / reforzar flyers'],['escribo','✍️ Escribir el mismo día','ofrecer sesión o clase'],['premio','🎁 Entregar el premio','verificar historia'],['cargo','📝 Cargar la sesión','con código de flyer o aliado',"sesiones"],['sena','✅ Confirmar la seña','del turno'],['anoto','👥 Anotar en Grupos FB','publicación · estado · quién llegó (+🙋)',"fbgrupos"],['livenum','🔴 Cargar el live','números al terminar',"lives"],['envio','📨 Envíos a aliados','qué mandé y qué preparar',"aliados"]]},
-  {t:'5 · Resultado',s:'el recorrido que buscamos',c:'#3DAA6A',n:[['sesion','✨ Sesión','puerta de entrada',"sesiones"],['clase','🎓 Clase de Barras','el motor'],['comu','🤝 Comunidad','intercambios y encuentros',"encuentros"],['metas','📈 Metas de la temporada','se actualizan solas',"metas"]]}
+  {t:'5 · Resultado',s:'el recorrido que buscamos',c:'#3DAA6A',n:[['sesion','✨ Sesión','puerta de entrada',"sesiones"],['clase','🎓 Clase de Barras','el motor'],['comu','🤝 Comunidad','intercambios y encuentros',"encuentros"],['metas','📈 Metas de la temporada','se actualizan solas',"metas"],['mento','🧭 Mentoría','acompañamiento personal'],['ebook','📚 Ebooks','todavía no activos']]}
 ];
 const FJM_LINKS=[
   ['redes','guia'],['redes','wa'],['redes','agenda'],['live','wa'],['live','agenda'],['fbg','wa'],['fbg','agenda'],['flyer','ruleta'],['flyer','wa'],['sticker','tesoro'],['aliado','wa'],['aliado','clase'],['boca','wa'],['boca','agenda'],
   ['ruleta','pflyers'],['ruleta','guia'],['guia','crm'],['tesoro','hist'],['wa','tuwa'],['agenda','cal'],
   ['pflyers','decido'],['crm','escribo'],['hist','premio'],['tuwa','cargo'],['tuwa','anoto'],['cal','sena'],['envio','aliado'],
   ['escribo','sesion'],['escribo','clase'],['cargo','sesion'],['sena','sesion'],['premio','comu'],['decido','flyer'],
-  ['sesion','clase'],['clase','comu'],['comu','metas'],['sesion','metas']
+  ['sesion','clase'],['clase','comu'],['comu','metas'],['sesion','metas'],['sesion','mento'],['escribo','ebook']
 ];
 const FJM_GENERAL={id:'fjm',cols:FJM_COLS,links:FJM_LINKS,nota:'la línea punteada vuelve atrás: la decisión semanal mejora los flyers y los envíos preparan a los aliados'};
 
@@ -17428,6 +17522,222 @@ const FJM_TESORO={id:'tzm',nota:'la línea punteada vuelve atrás: cada historia
     ['hist','verif'],['recl','verif'],['recl','prem'],['guia','escr'],['wa','escr'],
     ['verif','prem'],['prem','dif'],['prem','ses'],['escr','ses'],
     ['ses','comu'],['dif','red']]};
+
+/* ── CONSCIENCIA EN BÚZIOS · FLYERS (pedido 06/12) ──
+   Dónde dejo los flyers (con QR al grupo de WhatsApp y al Instagram) para que la gente se sume.
+   configuracion id 'cfg_cons_flyers' {lugares:[{id,nombre,ciudad,lat,lng,nota}], entregas:[{id,l,f,n,nota}]}
+   Guardado seguro con mezclarLista (igual que Grupos FB). */
+const FJM_CONSC={id:'cnm',nota:'la línea punteada vuelve atrás: cada encuentro con más gente lleva a pegar flyers en más lugares',
+  cols:[
+    {t:'1 · Dónde está el flyer',s:'lo que la gente encuentra',c:'#7A7260',n:[['lug','📌 Flyers pegados','plastificados, en cafés, posadas, tiendas…','cnsFly'],['red','📱 Redes','historia con el flyer']]},
+    {t:'2 · Qué abre el QR',s:'al escanear',c:'#5B9BD5',n:[['web','🌐 Página de Consciencia','cada lugar con su código (CB-01…) · se cuenta el escaneo'],['bar','💬 Botón fijo de WhatsApp','se ve apenas abre']]},
+    {t:'3 · Qué hace la persona',s:'para sumarse',c:'#D4863A',n:[['une','🙋 Se suma al grupo de WhatsApp','se cuenta el toque'],['sig','📸 Sigue el Instagram','se cuenta el toque'],['va','📅 Viene a un encuentro','abierto y gratuito']]},
+    {t:'4 · Lo que hago yo',s:'el trabajo manual',c:'#C9A84C',n:[['bien','🎉 Dar la bienvenida','en el grupo, el mismo día'],['avi','📣 Avisar el próximo encuentro','grupo + Instagram','cnsPlan'],['rep','📌 Pegar en lugares nuevos','sumar puntos al mapa','cnsFly'],['carg','📝 Cargar participantes','después del encuentro','cnsLista']]},
+    {t:'5 · Resultado',s:'lo que buscamos',c:'#3DAA6A',n:[['crece','🌿 La comunidad crece','más gente en el grupo'],['mas','🤝 Encuentros con más gente','participaciones','cnsLista'],['auto','✨ Nuevos facilitadores','se construye entre todos']]}
+  ],
+  links:[['lug','web'],['red','sig'],['web','bar'],
+    ['bar','une'],['web','sig'],['sig','une'],['une','va'],
+    ['une','bien'],['une','avi'],['va','carg'],
+    ['bien','va'],['avi','va'],['carg','mas'],['rep','lug'],
+    ['bien','crece'],['mas','auto'],['crece','mas']]};
+Object.assign(_fjIr,{cnsFly:()=>{const x=document.getElementById('cnfLugares');if(x)x.scrollIntoView({behavior:'smooth',block:'start'});},cnsPlan:()=>setEncVista('plan'),cnsLista:()=>setEncVista('lista')});
+
+const CNF_ID='cfg_cons_flyers',CNF_URL='https://conscienciaenbuzios.vercel.app/inicio?o=';
+let _cnfEvs=null,_cnfEvsT=0;
+async function _cnfEventos(){
+  if(_cnfEvs&&Date.now()-_cnfEvsT<60000)return _cnfEvs;
+  const evs=[];
+  try{for(let i=0;i<20000;i+=1000){
+    const {data,error}=await _sb.from('regalo_eventos').select('data').filter('data->>pagina','eq','consciencia').order('created_at',{ascending:false}).range(i,i+999);
+    if(error)break;(data||[]).forEach(r=>evs.push(r.data||{}));if(!data||data.length<1000)break;}}catch(e){}
+  _cnfEvs=evs;_cnfEvsT=Date.now();return evs;
+}
+const _cnfSigCod=()=>'CB-'+String(Math.max(0,..._cnf.lugares.map(l=>parseInt((l.codigo||'').slice(3))||0))+1).padStart(2,'0');
+let _cnf=null,_cnfBase=null,_cnfMap=null,_cnfFormMap=null,_cnfMk=null,_cnfPt=null,_cnfEdit=null,_cnfAbierto=null;
+async function _cnfCargar(){
+  if(_cnf)return _cnf;
+  try{const {data}=await _sb.from('configuracion').select('data').eq('id',CNF_ID).maybeSingle();
+    const d=data?.data||{};_cnf={lugares:d.lugares||[],entregas:d.entregas||[]};}
+  catch(e){_cnf={lugares:[],entregas:[]};}
+  _cnfBase=JSON.parse(JSON.stringify(_cnf));return _cnf;
+}
+async function _cnfGuardar(msg){
+  let out=_cnf;
+  try{const {data}=await _sb.from('configuracion').select('data').eq('id',CNF_ID).maybeSingle();
+    const r=data?.data;if(r)out={lugares:mezclarLista(_cnfBase.lugares,_cnf.lugares,r.lugares||[]),entregas:mezclarLista(_cnfBase.entregas,_cnf.entregas,r.entregas||[])};}catch(e){}
+  const {error}=await _sb.from('configuracion').upsert({id:CNF_ID,data:{...out,actualizado:new Date().toISOString()},updated_at:new Date().toISOString()});
+  if(error){toast('⚠️ No se pudo guardar: '+error.message,'err');return false;}
+  _cnf=out;_cnfBase=JSON.parse(JSON.stringify(out));if(msg)toast(msg);renderConsFlyers();return true;
+}
+const _cnfDias=f=>f?Math.round((new Date(_fbgHoy())-new Date(f))/864e5):null;
+function _cnfResumen(){
+  const hoy=_fbgHoy(),mes=hoy.slice(0,7);
+  return _cnf.lugares.map(l=>{
+    const en=_cnf.entregas.filter(e=>e.l===l.id).sort((a,b)=>(b.f||'').localeCompare(a.f||''));
+    const ult=en[0]?.f||'';
+    return {l,en,tot:en.reduce((s,e)=>s+(+e.n||0),0),mes:en.filter(e=>(e.f||'').startsWith(mes)).reduce((s,e)=>s+(+e.n||0),0),ult,dias:_cnfDias(ult)};
+  }).sort((a,b)=>(b.en[b.en.length-1]?.f||'').localeCompare(a.en[a.en.length-1]?.f||'')||_fbgNorm(a.l.nombre).localeCompare(_fbgNorm(b.l.nombre)));
+}
+async function renderConsFlyers(){
+  const el=document.getElementById('cnsFlyers');if(!el)return;
+  await _cnfCargar();
+  const evs=await _cnfEventos();
+  const E=_encE,R=_cnfResumen();
+  const ST={},stV=()=>({esc:0,wa:0,ig:0}),SIN=stV();
+  evs.forEach(e=>{const b=e.flyer?(ST[e.flyer]||(ST[e.flyer]=stV())):SIN;if(e.tipo==='page_view')b.esc++;else if(e.tipo==='cons_whatsapp')b.wa++;else if(e.tipo==='cons_instagram')b.ig++;});
+  R.forEach(x=>x.st=(x.l.codigo&&ST[x.l.codigo])||stV());
+  const totSt=R.reduce((a,x)=>({esc:a.esc+x.st.esc,wa:a.wa+x.st.wa,ig:a.ig+x.st.ig}),stV());
+  const tot=R.reduce((s,x)=>s+x.tot,0),totMes=R.reduce((s,x)=>s+x.mes,0);
+  const mesAct=_fbgHoy().slice(0,7),nuevosMes=R.filter(x=>x.en.length&&x.en[x.en.length-1].f.startsWith(mesAct)).length;
+  const sinMapa=R.filter(x=>x.l.lat==null).length;
+  const ed=_cnfEdit?_cnf.lugares.find(l=>l.id===_cnfEdit):null;
+  const kpi=(i,l,v,s,c)=>`<div class="kc ${c}"><div class="ki">${i}</div><div class="kl">${l}</div><div class="kv">${v}</div><div class="ks">${s}</div></div>`;
+  const fd=f=>f?new Date(f+'T12:00').toLocaleDateString('es-AR',{day:'2-digit',month:'2-digit',year:'2-digit'}):'—';
+  el.innerHTML=`
+  <div style="background:var(--card2);border:1px solid rgba(201,168,76,.35);border-radius:16px;padding:16px 18px;margin-bottom:18px">
+    <div style="display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin-bottom:10px"><div style="font-size:15px;font-weight:800;color:var(--gl)">🗺️ Cómo funcionan los flyers de Consciencia en Búzios</div><div style="font-size:12px;color:var(--muted)">del flyer a la comunidad · las cajas con → te llevan a esa parte</div></div>
+    ${_fjMapaHtml(FJM_CONSC)}
+  </div>
+
+  <div class="kpi-grid">
+    ${kpi('📍','Lugares con flyer pegado',_cnf.lugares.length,sinMapa?sinMapa+' sin ubicar en el mapa':'todos en el mapa','go')}
+    ${kpi('📌','Flyers pegados',tot,'en total','bl')}
+    ${kpi('📱','Escaneos del QR',totSt.esc,'desde los flyers pegados','pu')}
+    ${kpi('💬','Tocaron WhatsApp',totSt.wa,(totSt.esc?Math.round(totSt.wa*100/totSt.esc)+'% de los escaneos':'—')+' · Instagram '+totSt.ig,'gr')}
+    ${kpi('✨','Lugares nuevos',nuevosMes,'este mes · '+totMes+' flyers pegados','go')}
+  </div>
+
+  <div id="cnfLugares" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:14px;margin-bottom:16px">
+    <div class="card" style="padding:14px 16px">
+      <div style="font-size:12px;font-weight:700;color:var(--gold);text-transform:uppercase;letter-spacing:.5px;margin-bottom:10px">🗺️ Mapa de lugares</div>
+      ${R.some(x=>x.l.lat!=null)?'<div id="cnfMapa" style="height:380px;border-radius:12px;overflow:hidden;border:1px solid var(--border)"></div><div style="font-size:11px;color:var(--muted);margin-top:6px">Cada punto = un lugar con flyer pegado · más grande = más flyers</div>':'<div style="font-size:12.5px;color:var(--muted);padding:30px 0;text-align:center">Cuando cargues lugares con ubicación, aparecen acá.</div>'}
+    </div>
+    <div class="card" style="padding:14px 16px">
+      <div style="font-size:12px;font-weight:700;color:var(--gold);text-transform:uppercase;letter-spacing:.5px;margin-bottom:10px">${ed?'✏️ Editar lugar':'➕ Nuevo lugar'}</div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+        <input id="cnfNom" placeholder="Nombre del lugar (ej: Café da Rua)" value="${E(ed?.nombre||'')}" style="grid-column:1/-1">
+        <input id="cnfCiu" placeholder="Ciudad" value="${E(ed?.ciudad||'Búzios')}">
+        ${ed?'':'<input id="cnfCant" type="number" min="0" placeholder="Flyers que pegué (ej: 1)">'}
+        <input id="cnfNota" placeholder="Nota (opcional: dónde quedaron, contacto…)" value="${E(ed?.nota||'')}" style="grid-column:1/-1">
+      </div>
+      <div style="display:flex;gap:8px;align-items:center;margin:10px 0 6px;flex-wrap:wrap">
+        <button class="btn btn-s btn-sm" onclick="cnfMiUbicacion()">📍 Usar mi ubicación</button>
+        <span id="cnfLocLbl" style="font-size:11.5px;color:var(--muted)">o tocá el mapa para marcar el lugar</span>
+      </div>
+      <div id="cnfFormMapa" style="height:220px;border-radius:10px;overflow:hidden;border:1px solid var(--border);margin-bottom:10px"></div>
+      <div style="display:flex;gap:8px">
+        <button class="btn btn-p" onclick="cnfGuardarLugar()">${ed?'💾 Guardar cambios':'➕ Agregar lugar'}</button>
+        ${ed?'<button class="btn btn-s" onclick="_cnfEdit=null;renderConsFlyers()">Cancelar</button>':''}
+      </div>
+    </div>
+  </div>
+
+  <div style="font-size:12px;font-weight:700;color:var(--gold);text-transform:uppercase;letter-spacing:.5px;margin-bottom:10px">📍 Lugares · los más recientes primero</div>
+  ${R.length?`<div style="overflow-x:auto"><table><thead><tr><th>Código</th><th>Lugar</th><th>Ciudad</th><th>Flyers</th><th>Pegado desde</th><th>Escaneos</th><th>WhatsApp</th><th>Instagram</th><th></th></tr></thead><tbody>
+    ${R.map(x=>{const ab=_cnfAbierto===x.l.id,pri=x.en.length?x.en[x.en.length-1].f:'';
+      return `<tr>
+      <td style="font-weight:800;white-space:nowrap;color:var(--gl)">${E(x.l.codigo||'—')}</td>
+      <td style="font-weight:700">${E(x.l.nombre)}${x.l.lat==null?' <span title="Sin ubicación en el mapa" style="font-size:11px;color:var(--muted)">(sin mapa)</span>':''}${x.l.nota?`<div style="font-size:11px;color:var(--muted);font-weight:400">${E(x.l.nota)}</div>`:''}</td>
+      <td>${E(x.l.ciudad||'')}</td>
+      <td style="font-weight:700">${x.tot}</td>
+      <td style="white-space:nowrap">${pri?fd(pri):'—'}</td>
+      <td style="font-weight:700">${x.st.esc}</td><td style="font-weight:700;color:${x.st.wa?'#5DD89A':'var(--muted)'}">${x.st.wa}</td><td>${x.st.ig}</td>
+      <td style="white-space:nowrap">
+        <button class="btn btn-s btn-sm" onclick="cnfQR('${x.l.id}')" title="Descargar el QR de este lugar para imprimir">🔳 QR</button>
+        <button class="btn btn-p btn-sm" onclick="cnfDejar('${x.l.id}')">📌 Pegué otro</button>
+        <button class="btn btn-s btn-sm" onclick="_cnfAbierto=${ab?'null':`'${x.l.id}'`};renderConsFlyers()" title="Historial">${ab?'▲':'▼'}</button>
+        <button class="btn btn-s btn-sm" onclick="_cnfEdit='${x.l.id}';renderConsFlyers();document.getElementById('cnfLugares').scrollIntoView({behavior:'smooth'})" title="Editar">✏️</button>
+        <button class="btn btn-s btn-sm" onclick="cnfBorrarLugar('${x.l.id}')" title="Eliminar">🗑</button>
+      </td></tr>
+      ${ab?`<tr><td colspan="9" style="background:var(--card2)">${x.en.length?x.en.map(e=>`<div style="display:flex;gap:10px;align-items:center;font-size:12.5px;padding:3px 0"><span style="min-width:70px">${fd(e.f)}</span><b>${+e.n||0} flyers</b><span style="color:var(--muted);flex:1">${E(e.nota||'')}</span><button class="btn btn-s btn-sm" style="padding:1px 7px" onclick="cnfBorrarEntrega('${e.id}')">🗑</button></div>`).join(''):'<span style="font-size:12px;color:var(--muted)">Todavía no registraste flyers pegados acá.</span>'}</td></tr>`:''}`;}).join('')}
+  </tbody></table></div>`:'<div style="font-size:12.5px;color:var(--muted)">Todavía no cargaste lugares. Agregá el primero arriba.</div>'}
+  <div style="font-size:11.5px;color:var(--muted);margin-top:10px;line-height:1.6">Cada lugar es un punto donde pegaste el flyer plastificado y tiene su propio QR («🔳 QR»: lo descargás, lo ponés en el flyer, lo imprimís y lo plastificás). El QR abre la página de Consciencia y cuenta el escaneo; también se cuenta si después tocan WhatsApp o Instagram (sin datos personales). «📌 Pegué otro» suma uno más en el mismo lugar. Escaneos de la página sin código de lugar: ${SIN.esc} (WhatsApp ${SIN.wa}). Desde el celular, «📍 Usar mi ubicación» marca el lugar donde estás parado.</div>`;
+  _fjMapaResize();setTimeout(()=>{_fjMapaLineas(FJM_CONSC);_cnfInitMapas(R,ed);},30);
+}
+function _cnfInitMapas(R,ed){
+  if(typeof L==='undefined')return;
+  const tiles=m=>L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(m);
+  if(_cnfMap){_cnfMap.remove();_cnfMap=null;}
+  if(_cnfFormMap){_cnfFormMap.remove();_cnfFormMap=null;_cnfMk=null;}
+  const conU=R.filter(x=>x.l.lat!=null&&x.l.lng!=null);
+  if(document.getElementById('cnfMapa')&&conU.length){
+    _cnfMap=L.map('cnfMapa').setView(TESORO_MAP_DEFAULT,13);tiles(_cnfMap);
+    const max=Math.max(1,...conU.map(x=>x.tot)),mks=[];
+    conU.forEach(x=>{const c='#C9A84C';
+      const m=L.circleMarker([x.l.lat,x.l.lng],{radius:6+10*Math.sqrt(x.tot/max),color:c,weight:2,fillColor:c,fillOpacity:.55}).addTo(_cnfMap);
+      m.bindTooltip(`${_encE(x.l.codigo||'')} ${_encE(x.l.nombre)} · ${x.tot} flyers · ${x.st?x.st.esc:0} escaneos · ${x.st?x.st.wa:0} WhatsApp`);mks.push(m);});
+    if(mks.length>1)_cnfMap.fitBounds(L.featureGroup(mks).getBounds().pad(.2));else _cnfMap.setView([conU[0].l.lat,conU[0].l.lng],15);
+  }
+  if(document.getElementById('cnfFormMapa')){
+    _cnfFormMap=L.map('cnfFormMapa').setView(TESORO_MAP_DEFAULT,13);tiles(_cnfFormMap);
+    conU.forEach(x=>L.circleMarker([x.l.lat,x.l.lng],{radius:5,color:'#C9A84C',weight:2,fillOpacity:.4}).addTo(_cnfFormMap).bindTooltip(_encE(x.l.nombre)));
+    _cnfPt=null;
+    if(ed&&ed.lat!=null)_cnfSetPunto(ed.lat,ed.lng);
+    _cnfFormMap.on('click',e=>_cnfSetPunto(e.latlng.lat,e.latlng.lng));
+  }
+}
+function _cnfSetPunto(lat,lng){
+  _cnfPt={lat,lng};if(!_cnfFormMap)return;
+  if(_cnfMk)_cnfFormMap.removeLayer(_cnfMk);
+  _cnfMk=L.marker([lat,lng]).addTo(_cnfFormMap);
+  _cnfFormMap.setView([lat,lng],Math.max(_cnfFormMap.getZoom(),15));
+  const lbl=document.getElementById('cnfLocLbl');if(lbl)lbl.textContent=`📍 ${lat.toFixed(5)}, ${lng.toFixed(5)}`;
+}
+function cnfMiUbicacion(){
+  if(!navigator.geolocation){toast('⚠️ Tu navegador no da la ubicación','err');return;}
+  toast('📍 Buscando tu ubicación…');
+  navigator.geolocation.getCurrentPosition(p=>_cnfSetPunto(p.coords.latitude,p.coords.longitude),e=>toast('⚠️ No pude obtener tu ubicación: '+e.message,'err'),{enableHighAccuracy:true,timeout:15000});
+}
+async function cnfGuardarLugar(){
+  const v=id=>(document.getElementById(id)?.value||'').trim();
+  const nombre=v('cnfNom');if(!nombre){toast('⚠️ Poné el nombre del lugar','err');return;}
+  if(_cnfEdit){
+    _cnf.lugares=_cnf.lugares.map(l=>l.id===_cnfEdit?{...l,nombre,ciudad:v('cnfCiu'),nota:v('cnfNota'),...(_cnfPt?{lat:_cnfPt.lat,lng:_cnfPt.lng}:{})}:l);
+    _cnfEdit=null;await _cnfGuardar('✓ Lugar actualizado');return;
+  }
+  if(_cnf.lugares.some(l=>_fbgNorm(l.nombre)===_fbgNorm(nombre))&&!confirm('Ya hay un lugar llamado «'+nombre+'». ¿Agregarlo igual?'))return;
+  const l={id:_fbgId('cl'),codigo:_cnfSigCod(),nombre,ciudad:v('cnfCiu'),nota:v('cnfNota'),...(_cnfPt?{lat:_cnfPt.lat,lng:_cnfPt.lng}:{})};
+  _cnf.lugares.push(l);
+  const n=parseInt(v('cnfCant'))||0;
+  if(n>0)_cnf.entregas.push({id:_fbgId('ce'),l:l.id,f:_fbgHoy(),n});
+  await _cnfGuardar('✓ Lugar agregado'+(n?' con '+n+' flyers':'')+(_cnfPt?'':' (sin ubicación en el mapa)'));
+}
+async function cnfDejar(lid){
+  const l=_cnf.lugares.find(x=>x.id===lid);if(!l)return;
+  const n=parseInt(prompt('¿Cuántos flyers pegaste en «'+l.nombre+'»?','1'));
+  if(!n||n<0)return;
+  let f=prompt('Fecha (AAAA-MM-DD):',_fbgHoy());if(f===null)return;
+  f=/^\d{4}-\d{2}-\d{2}$/.test(f.trim())?f.trim():_fbgHoy();
+  const nota=prompt('Nota (opcional):','')||'';
+  _cnf.entregas.push({id:_fbgId('ce'),l:lid,f,n,nota:nota.trim()});
+  await _cnfGuardar('✓ '+n+' flyers en '+l.nombre);
+}
+async function cnfQR(lid){
+  const l=_cnf.lugares.find(x=>x.id===lid);if(!l)return;
+  if(!l.codigo){l.codigo=_cnfSigCod();if(!await _cnfGuardar())return;}
+  try{
+    const url=CNF_URL+l.codigo,qr=await _qrDibujar(document.createElement('canvas'),url,900,4,'#0E2620');
+    const W=qr.width,cv=document.createElement('canvas');cv.width=W;cv.height=W+120;
+    const c=cv.getContext('2d');c.fillStyle='#fff';c.fillRect(0,0,cv.width,cv.height);c.drawImage(qr,0,0);
+    c.fillStyle='#0E2620';c.textAlign='center';c.font='bold 44px Arial';c.fillText('Sumate a Consciencia en Búzios',W/2,W+50);
+    c.font='30px Arial';c.fillStyle='#6b6b6b';c.fillText(l.codigo,W/2,W+98);
+    const a=document.createElement('a');a.download='QR_'+l.codigo+'_'+_aliSlug(l.nombre)+'.png';a.href=cv.toDataURL('image/png');a.click();
+    toast('🔳 QR de '+l.codigo+' descargado · '+url);
+  }catch(e){toast('⚠️ '+e.message,'err');}
+}
+async function cnfBorrarLugar(lid){
+  const l=_cnf.lugares.find(x=>x.id===lid);if(!l)return;
+  const n=_cnf.entregas.filter(e=>e.l===lid).length;
+  if(!confirm('¿Eliminar «'+l.nombre+'»'+(n?' y sus '+n+' registros de flyers':'')+'?'))return;
+  _cnf.lugares=_cnf.lugares.filter(x=>x.id!==lid);_cnf.entregas=_cnf.entregas.filter(e=>e.l!==lid);
+  if(_cnfEdit===lid)_cnfEdit=null;
+  await _cnfGuardar('🗑 Lugar eliminado');
+}
+async function cnfBorrarEntrega(eid){
+  if(!confirm('¿Borrar este registro de flyers?'))return;
+  _cnf.entregas=_cnf.entregas.filter(e=>e.id!==eid);
+  await _cnfGuardar('🗑 Registro borrado');
+}
 let _fjmRO=null;
 function _fjMapaHtml(cfg){
   cfg=cfg||FJM_GENERAL;const P=cfg.id;
@@ -17467,7 +17777,7 @@ function _fjMapaLineas(cfg){
 function _fjMapaResize(){
   if(window._fjmRes)return;window._fjmRes=true;
   window.addEventListener('resize',()=>{clearTimeout(window._fjmT);window._fjmT=setTimeout(()=>{
-    if(document.getElementById('fjmIn'))_fjMapaLineas(FJM_GENERAL);if(document.getElementById('tzmIn'))_fjMapaLineas(FJM_TESORO);},120);});
+    if(document.getElementById('fjmIn'))_fjMapaLineas(FJM_GENERAL);if(document.getElementById('tzmIn'))_fjMapaLineas(FJM_TESORO);if(document.getElementById('cnmIn'))_fjMapaLineas(FJM_CONSC);},120);});
 }
 function renderFlujoTrabajo(){
   const el=document.getElementById('estFlujo');if(!el)return;
