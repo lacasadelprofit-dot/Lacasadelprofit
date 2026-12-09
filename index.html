@@ -2211,6 +2211,10 @@ th{background:rgba(28,26,46,.88)!important;}
   <h2 id="moRegaloTit">🎁 Nuevo regalo</h2>
   <div class="fg"><label>Nombre del regalo *</label><input id="rgNombre" placeholder="Ej: Introducción a la consciencia"></div>
   <div class="fg-row">
+   <div class="fg"><label>Nombre en portugués (opcional)</label><input id="rgNombrePt" placeholder="Ej: 20 perguntas para mover a energia do corpo"></div>
+   <div class="fg"><label>Nombre en inglés (opcional)</label><input id="rgNombreEn" placeholder="Ej: 20 questions to move your body's energy"></div>
+  </div>
+  <div class="fg-row">
    <div class="fg" style="flex:0 0 90px"><label>Ícono</label><input id="rgIcono" placeholder="🎁" style="text-align:center;font-size:20px"></div>
    <div class="fg"><label>Descripción breve</label><input id="rgDesc" placeholder="Una frase que describa el regalo"></div>
   </div>
@@ -11790,6 +11794,8 @@ function openRegaloModal(id){
   const r=id?regalos.find(x=>x.id===id):null;
   document.getElementById('moRegaloTit').textContent=id?'✏️ Editar regalo':'🎁 Nuevo regalo';
   document.getElementById('rgNombre').value=r?.nombre||'';
+  document.getElementById('rgNombrePt').value=r?.nombre_pt||'';
+  document.getElementById('rgNombreEn').value=r?.nombre_en||'';
   document.getElementById('rgIcono').value=r?.icono||'🎁';
   document.getElementById('rgDesc').value=r?.descripcion||'';
   document.getElementById('rgPdf').value=r?.pdfUrl||'';
@@ -11814,6 +11820,8 @@ function saveRegalo(){
     icono:document.getElementById('rgIcono').value.trim()||'🎁',
     descripcion:document.getElementById('rgDesc').value.trim(),
     pdfUrl,
+    nombre_pt:document.getElementById('rgNombrePt').value.trim(),
+    nombre_en:document.getElementById('rgNombreEn').value.trim(),
     pdfUrl_pt:document.getElementById('rgPdfPt').value.trim(),
     pdfUrl_en:document.getElementById('rgPdfEn').value.trim(),
     area:document.getElementById('rgArea').value,
@@ -15801,7 +15809,8 @@ async function renderContDia(){
    n8n corre afuera y entra SOLO por las funciones del SQL 65 (n8n_config / n8n_ya_enviado / n8n_registrar) con su clave propia.
    Acá: palabras clave y mensajes (configuracion 'cfg_automatizaciones'), pausa general y el registro (tabla automatizaciones). */
 let _au={cfg:null,regs:[],per:30,error:''};
-const AU_ACC={mensaje_privado:'💬 Mensaje con la guía',respuesta_publica:'🗨️ Respuesta pública',ignorado:'➖ Ignorado'};
+const AU_RESP_ES=["¡Te escribí por mensaje! 🙌", "¡Revisá tus mensajes! ✨", "¡Te mandé un mensaje! 🙏", "¡Ahí te llega por privado! 💛", "¡Listo! Fijate en tus mensajes 🌿", "¡Gracias por comentar! Te escribí 🙌", "¡Va por mensaje privado! ✨", "¡Mirá tus mensajes, te espera algo! 🎁", "¡Qué lindo que te resuene! Te escribí 💛", "¡Te dejé algo en tus mensajes! 🌿"],AU_RESP_PT=["Te mandei uma mensagem! 🙌", "Confere tuas mensagens! ✨", "Te escrevi no privado! 🙏", "Já te enviei por mensagem! 💛", "Pronto! Olha tuas mensagens 🌿", "Obrigado por comentar! Te escrevi 🙌", "Vai por mensagem privada! ✨", "Olha tuas mensagens, tem algo pra você! 🎁", "Que bom que te tocou! Te escrevi 💛", "Deixei algo nas tuas mensagens! 🌿"],AU_RESP_EN=["I sent you a message! 🙌", "Check your messages! ✨", "Just sent you a DM! 🙏", "It's on its way to your inbox! 💛", "Done! Take a look at your messages 🌿", "Thanks for commenting! I wrote to you 🙌", "Sent it privately! ✨", "Check your DMs, something's waiting! 🎁", "So glad it resonated! I wrote to you 💛", "I left something in your messages! 🌿"];
+const AU_ACC={mensaje_boton:'👆 Mensaje con botón',boton_tocado:'✅ Tocó el botón',mensaje_privado:'💬 Mensaje con la guía',respuesta_publica:'🗨️ Respuesta pública',ignorado:'➖ Ignorado'};
 async function _auCargar(){
   const desde=_au.per?new Date(Date.now()-_au.per*864e5).toISOString():null;
   let q=_sb.from('automatizaciones').select('id,data,created_at').order('created_at',{ascending:false}).limit(2000);
@@ -15821,6 +15830,7 @@ async function renderContAuto(){
   if(_au.error&&/automatizaciones/.test(_au.error)){el.innerHTML='<div class="card" style="padding:16px;color:var(--or)">Falta correr <b>65_automatizaciones_n8n.sql</b> en Supabase (SQL Editor → Run). Después volvé a esta pestaña.</div>';return;}
   const ok=R.filter(x=>x.estado==='ok'),err=R.filter(x=>x.estado==='error');
   const men=ok.filter(x=>x.accion==='mensaje_privado'),pub=ok.filter(x=>x.accion==='respuesta_publica');
+  const bot=ok.filter(x=>x.accion==='mensaje_boton'),toc=ok.filter(x=>x.accion==='boton_tocado'),modoB=(C.modo||'boton')==='boton';
   const red=k=>men.filter(x=>x.red===k).length+' / '+pub.filter(x=>x.red===k).length;
   const ult=R[0];
   const hace=f=>{const m=Math.round((Date.now()-new Date(f))/6e4);return m<60?m+' min':m<1440?Math.round(m/60)+' h':Math.round(m/1440)+' d';};
@@ -15837,7 +15847,8 @@ async function renderContAuto(){
     <button class="btn ${C.pausado?'btn-p':'btn-s'} btn-sm" onclick="auPausa()">${C.pausado?'▶️ Reactivar':'⏸️ Pausar todo'}</button>
   </div>
   <div class="kpi-grid">
-    <div class="kc go"><div class="ki">💬</div><div class="kl">Guías por mensaje</div><div class="kv">${men.length}</div><div class="ks">a quien comentó</div></div>
+    ${modoB||bot.length?`<div class="kc pu"><div class="ki">👆</div><div class="kl">Tocaron el botón</div><div class="kv">${toc.length}<span style="font-size:14px;color:var(--muted)"> / ${bot.length}</span></div><div class="ks">${bot.length?Math.round(toc.length*100/bot.length)+'% de los que recibieron el mensaje':'mensajes con botón enviados'}</div></div>`:''}
+    <div class="kc go"><div class="ki">💬</div><div class="kl">Guías entregadas</div><div class="kv">${men.length}</div><div class="ks">por mensaje privado</div></div>
     <div class="kc bl"><div class="ki">🗨️</div><div class="kl">Respuestas públicas</div><div class="kv">${pub.length}</div><div class="ks">en los comentarios</div></div>
     <div class="kc pu"><div class="ki">📸🎵</div><div class="kl">Instagram · TikTok</div><div class="kv" style="font-size:20px">${red('instagram')} · ${red('tiktok')}</div><div class="ks">mensajes / respuestas</div></div>
     <div class="kc ${err.length?'rd':'gr'}"><div class="ki">${err.length?'⚠️':'✅'}</div><div class="kl">Errores</div><div class="kv">${err.length}</div><div class="ks">${err.length?'revisá la lista de abajo':'todo bien'}</div></div>
@@ -15846,22 +15857,43 @@ async function renderContAuto(){
   <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:14px;margin-bottom:16px">
     <div class="card" style="padding:14px 16px">
       <div style="font-size:12px;font-weight:700;color:var(--gold);text-transform:uppercase;letter-spacing:.5px;margin-bottom:6px">🔑 Palabras clave</div>
-      <div style="font-size:12px;color:var(--muted);margin-bottom:10px">Si alguien comenta esta palabra, n8n le manda la guía de esa área (en su idioma). Las guías salen de <b>Regalos</b>.</div>
+      <div style="font-size:12px;color:var(--muted);margin-bottom:10px">Si alguien comenta esta palabra, n8n le manda la guía de esa <b>área</b> (sale de <b>Regalos</b>). El <b>idioma</b>: automático = lo adivina por el texto del comentario; o lo fijás por palabra (ej. CORPO → siempre portugués). Varias palabras de la misma área cuentan como una: a nadie le llega dos veces la misma guía.</div>
       ${C.palabras.map((w,i)=>{const g=guiaDe(w.area);return `<div style="display:flex;gap:6px;align-items:center;margin-bottom:6px;flex-wrap:wrap">
         <input value="${E(w.palabra||'')}" onchange="auPal(${i},'palabra',this.value.toUpperCase().trim())" style="width:130px;font-weight:700;text-transform:uppercase" placeholder="PALABRA">
         <select onchange="auPal(${i},'area',this.value)" style="width:150px"><option value="">Área…</option>${[...new Set([...areas,w.area].filter(Boolean))].map(a=>`<option ${a===w.area?'selected':''}>${E(a)}</option>`).join('')}</select>
+        <select onchange="auPal(${i},'idioma',this.value)" style="width:150px" title="En qué idioma se le responde">${[['','🌐 Idioma: automático'],['es','🇦🇷 Siempre español'],['pt','🇧🇷 Siempre portugués'],['en','🇺🇸 Siempre inglés']].map(([v,t])=>`<option value="${v}" ${(w.idioma||'')===v?'selected':''}>${t}</option>`).join('')}</select>
         <label style="font-size:12px;display:flex;gap:4px;align-items:center"><input type="checkbox" ${w.activo!==false?'checked':''} onchange="auPal(${i},'activo',this.checked)"> activa</label>
         <button class="btn btn-s btn-sm" onclick="auPalBorrar(${i})">🗑</button>
-        <div style="flex-basis:100%;font-size:11px;color:${g?'var(--muted)':'var(--or)'}">${g?'📄 '+E(g.nombre||'Guía')+((g.pdfUrl_pt||g.pdfUrl)?'':' · ⚠️ sin link'):'⚠️ No hay guía activa para esta área en Regalos'}</div>
+        <div style="flex-basis:100%;font-size:11px;color:${g?'var(--muted)':'var(--or)'}">${g?'📄 '+E(g.nombre||'Guía')+(g.nombre_pt?' · 🇧🇷 '+E(g.nombre_pt):'')+(g.nombre_en?' · 🇺🇸 '+E(g.nombre_en):'')+((g.pdfUrl_pt||g.pdfUrl)?'':' · ⚠️ sin link'):'⚠️ No hay guía activa para esta área en Regalos'}</div>
       </div>`;}).join('')||'<div style="font-size:12.5px;color:var(--muted)">Sin palabras todavía.</div>'}
       <button class="btn btn-s btn-sm" style="margin-top:6px" onclick="auPalNueva()">+ Palabra</button>
     </div>
     <div class="card" style="padding:14px 16px">
       <div style="font-size:12px;font-weight:700;color:var(--gold);text-transform:uppercase;letter-spacing:.5px;margin-bottom:6px">✉️ Mensajes</div>
       <div style="font-size:12px;color:var(--muted);margin-bottom:8px">{guia} = nombre de la guía · {link} = link de la guía · {nombre} = nombre de la persona (si Instagram lo da)</div>
-      <label style="font-size:12px">Mensaje privado (español)</label><textarea id="auMsgEs" rows="2" style="width:100%">${E(C.mensaje_es||'¡Hola! Acá tenés la guía {guia} 🙌 {link}')}</textarea>
-      <label style="font-size:12px">Mensaje privado (portugués)</label><textarea id="auMsgPt" rows="2" style="width:100%">${E(C.mensaje_pt||'Oi! Aqui está o guia {guia} 🙌 {link}')}</textarea>
-      <label style="font-size:12px">Respuestas públicas en Instagram (una por línea, se van alternando)</label><textarea id="auResp" rows="3" style="width:100%">${E((C.respuestas||['¡Te la mandé por mensaje! 🙌','¡Listo, revisá tus mensajes! ✨','¡Enviada! Contame qué te generó 🙏']).join('\n'))}</textarea>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px">
+        <button class="btn ${modoB?'btn-p':'btn-s'} btn-sm" onclick="auModo('boton')">👆 Primero un mensaje con botón</button>
+        <button class="btn ${!modoB?'btn-p':'btn-s'} btn-sm" onclick="auModo('directo')">⚡ Mandar la guía de una</button>
+      </div>
+      <div style="font-size:11.5px;color:var(--muted);margin-bottom:8px">${modoB?'Ana comenta → le llega el mensaje con botón → lo toca → le llega la guía. Al tocarlo, Instagram deja seguir la conversación 24 h.':'Ana comenta → le llega la guía directo. Instagram deja mandar un solo mensaje si no responde.'}</div>
+      ${modoB?`<div style="border-left:3px solid var(--gold);padding-left:10px;margin-bottom:10px">
+        <div style="font-size:12px;font-weight:700;margin-bottom:4px">1 · Mensaje con botón</div>
+        <label style="font-size:12px">Español</label><textarea id="auBotEs" rows="2" style="width:100%">${E(C.boton_mensaje_es||'¡Hola! 🙌 ¿Querés que te mande la guía {guia}?')}</textarea>
+        <label style="font-size:12px">Portugués</label><textarea id="auBotPt" rows="2" style="width:100%">${E(C.boton_mensaje_pt||'Oi! 🙌 Quer que eu te envie o guia {guia}?')}</textarea>
+        <label style="font-size:12px">Inglés</label><textarea id="auBotEn" rows="2" style="width:100%">${E(C.boton_mensaje_en||'Hi! 🙌 Would you like me to send you the guide {guia}?')}</textarea>
+        <div style="display:flex;gap:8px"><div style="flex:1"><label style="font-size:12px">Botón (español)</label><input id="auBotTxEs" maxlength="20" style="width:100%" value="${E(C.boton_texto_es||'Sí, mandámela')}"></div>
+        <div style="flex:1"><label style="font-size:12px">Botón (portugués)</label><input id="auBotTxPt" maxlength="20" style="width:100%" value="${E(C.boton_texto_pt||'Sim, quero')}"></div>
+        <div style="flex:1"><label style="font-size:12px">Botón (inglés)</label><input id="auBotTxEn" maxlength="20" style="width:100%" value="${E(C.boton_texto_en||'Yes, send it')}"></div></div>
+        <div style="font-size:11px;color:var(--muted)">El botón admite hasta 20 letras.</div>
+      </div>
+      <div style="font-size:12px;font-weight:700;margin-bottom:4px">2 · Mensaje con la guía (cuando toca el botón)</div>`:''}
+      <label style="font-size:12px">Mensaje con la guía (español)</label><textarea id="auMsgEs" rows="2" style="width:100%">${E(C.mensaje_es||'¡Acá tenés la guía {guia}! 🙌 {link}')}</textarea>
+      <label style="font-size:12px">Mensaje con la guía (portugués)</label><textarea id="auMsgPt" rows="2" style="width:100%">${E(C.mensaje_pt||'Aqui está o guia {guia}! 🙌 {link}')}</textarea>
+      <label style="font-size:12px">Mensaje con la guía (inglés)</label><textarea id="auMsgEn" rows="2" style="width:100%">${E(C.mensaje_en||'Here is your guide {guia}! 🙌 {link}')}</textarea>
+      <label style="font-size:12px">Respuestas públicas en Instagram · español (una por línea; n8n elige una al azar)</label><textarea id="auResp" rows="5" style="width:100%">${E((C.respuestas||AU_RESP_ES).join('\n'))}</textarea>
+      <label style="font-size:12px">Respuestas públicas · portugués (si comentan en portugués)</label><textarea id="auRespPt" rows="4" style="width:100%">${E((C.respuestas_pt||AU_RESP_PT).join('\n'))}</textarea>
+      <label style="font-size:12px">Respuestas públicas · inglés (si comentan en inglés)</label><textarea id="auRespEn" rows="4" style="width:100%">${E((C.respuestas_en||AU_RESP_EN).join('\n'))}</textarea>
+      <div style="font-size:11px;color:var(--muted)">Cuantas más frases, más natural se ve. Hoy: ${(C.respuestas||AU_RESP_ES).length} en español · ${(C.respuestas_pt||AU_RESP_PT).length} en portugués · ${(C.respuestas_en||AU_RESP_EN).length} en inglés.</div>
       <label style="font-size:12px">Respuesta pública en TikTok (TikTok no deja mandar mensaje privado)</label><input id="auRespTt" style="width:100%" value="${E(C.respuesta_tiktok||'¡Te dejé la guía en el link de mi perfil! 🙌')}">
       <button class="btn btn-p btn-sm" style="margin-top:10px" onclick="auGuardarMsgs()">💾 Guardar mensajes</button>
     </div>
@@ -15886,7 +15918,9 @@ async function renderContAuto(){
       Las tres funciones reciben la <b>clave de n8n</b> (la muestra el SQL 65 al correrlo; no está en esta página):<br>
       • <code>POST n8n_config</code> {"p_clave"} → palabras activas, link de la guía (es/pt/en), mensajes, respuestas y si está en pausa.<br>
       • <code>POST n8n_ya_enviado</code> {"p_clave","p_red","p_usuario","p_palabra"} → true si ya se le mandó.<br>
-      • <code>POST n8n_registrar</code> {"p_clave","p_datos":{red, tipo:"comentario", accion:"mensaje_privado"|"respuesta_publica"|"ignorado", estado:"ok"|"error", usuario, palabra, area, idioma, post_id, post_link, comentario, error}}.<br>
+      • <code>POST n8n_registrar</code> {"p_clave","p_datos":{red, tipo:"comentario", accion:"mensaje_boton"|"boton_tocado"|"mensaje_privado"|"respuesta_publica"|"ignorado", estado:"ok"|"error", usuario, palabra, area, idioma, post_id, post_link, comentario, error}}.<br>
+      Si <code>modo</code> = "boton": comentario → respuesta pública + mensaje con botón (<code>boton_mensaje_*</code>, <code>boton_texto_*</code>, registrar <code>mensaje_boton</code>) → al tocarlo registrar <code>boton_tocado</code> y mandar la guía (<code>mensaje_*</code>, registrar <code>mensaje_privado</code>). Si <code>modo</code> = "directo": la guía va en el primer mensaje.<br>
+      Respuesta pública: una AL AZAR de <code>respuestas</code> (<code>respuestas_pt</code> / <code>respuestas_en</code> según el idioma del comentario; igual con <code>*_es/_pt/_en</code> de los mensajes).<br>
       Si <code>pausado</code> es true, n8n no tiene que mandar nada. No usar la clave maestra (service key) de Supabase.
     </div>
   </details>`;
@@ -15899,11 +15933,15 @@ async function _auGuardar(msg){
 async function auPal(i,k,v){_au.cfg.palabras[i][k]=v;if(await _auGuardar('✓ Guardado'))renderContAuto();}
 async function auPalNueva(){_au.cfg.palabras.push({id:'p'+Date.now().toString(36),palabra:'',area:'',activo:true});await _auGuardar();renderContAuto();}
 async function auPalBorrar(i){if(!confirm('¿Borrar la palabra «'+(_au.cfg.palabras[i].palabra||'')+'»?'))return;_au.cfg.palabras.splice(i,1);await _auGuardar('🗑 Palabra borrada');renderContAuto();}
+async function auModo(m){_au.cfg.modo=m;if(await _auGuardar(m==='boton'?'👆 Modo: mensaje con botón':'⚡ Modo: guía de una'))renderContAuto();}
 async function auPausa(){_au.cfg.pausado=!_au.cfg.pausado;if(await _auGuardar(_au.cfg.pausado?'⏸️ Automatizaciones en pausa':'▶️ Automatizaciones activas'))renderContAuto();}
 async function auGuardarMsgs(){
   const v=id=>document.getElementById(id).value.trim();
-  _au.cfg.mensaje_es=v('auMsgEs');_au.cfg.mensaje_pt=v('auMsgPt');_au.cfg.respuesta_tiktok=v('auRespTt');
+  if(document.getElementById('auBotEs')){_au.cfg.boton_mensaje_es=v('auBotEs');_au.cfg.boton_mensaje_pt=v('auBotPt');_au.cfg.boton_texto_es=v('auBotTxEs').slice(0,20);_au.cfg.boton_texto_pt=v('auBotTxPt').slice(0,20);_au.cfg.boton_mensaje_en=v('auBotEn');_au.cfg.boton_texto_en=v('auBotTxEn').slice(0,20);}
+  _au.cfg.mensaje_es=v('auMsgEs');_au.cfg.mensaje_pt=v('auMsgPt');_au.cfg.mensaje_en=v('auMsgEn');_au.cfg.respuesta_tiktok=v('auRespTt');
   _au.cfg.respuestas=v('auResp').split('\n').map(x=>x.trim()).filter(Boolean);
+  _au.cfg.respuestas_pt=v('auRespPt').split('\n').map(x=>x.trim()).filter(Boolean);
+  _au.cfg.respuestas_en=v('auRespEn').split('\n').map(x=>x.trim()).filter(Boolean);
   await _auGuardar('✓ Mensajes guardados');
 }
 async function _ttApi(accion){
