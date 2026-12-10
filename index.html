@@ -15845,7 +15845,8 @@ async function renderContDia(){
    Acá: palabras clave y mensajes (configuracion 'cfg_automatizaciones'), pausa general y el registro (tabla automatizaciones). */
 let _au={cfg:null,regs:[],per:30,error:''};
 const AU_RESP_ES=["¡Te escribí por mensaje! 🙌", "¡Revisá tus mensajes! ✨", "¡Te mandé un mensaje! 🙏", "¡Ahí te llega por privado! 💛", "¡Listo! Fijate en tus mensajes 🌿", "¡Gracias por comentar! Te escribí 🙌", "¡Va por mensaje privado! ✨", "¡Mirá tus mensajes, te espera algo! 🎁", "¡Qué lindo que te resuene! Te escribí 💛", "¡Te dejé algo en tus mensajes! 🌿"],AU_RESP_PT=["Te mandei uma mensagem! 🙌", "Confere tuas mensagens! ✨", "Te escrevi no privado! 🙏", "Já te enviei por mensagem! 💛", "Pronto! Olha tuas mensagens 🌿", "Obrigado por comentar! Te escrevi 🙌", "Vai por mensagem privada! ✨", "Olha tuas mensagens, tem algo pra você! 🎁", "Que bom que te tocou! Te escrevi 💛", "Deixei algo nas tuas mensagens! 🌿"],AU_RESP_EN=["I sent you a message! 🙌", "Check your messages! ✨", "Just sent you a DM! 🙏", "It's on its way to your inbox! 💛", "Done! Take a look at your messages 🌿", "Thanks for commenting! I wrote to you 🙌", "Sent it privately! ✨", "Check your DMs, something's waiting! 🎁", "So glad it resonated! I wrote to you 💛", "I left something in your messages! 🌿"];
-const AU_ACC={mensaje_boton:'👆 Mensaje con botón',boton_tocado:'✅ Tocó el botón',mensaje_privado:'💬 Mensaje con la guía',respuesta_publica:'🗨️ Respuesta pública',ignorado:'➖ Ignorado'};
+const AU_ACC={mensaje_boton:'👆 Mensaje con botón',boton_tocado:'✅ Tocó el botón',mensaje_privado:'💬 Mensaje con la guía',respuesta_publica:'🗨️ Respuesta pública',respondio:'↩️ Respondió el mensaje',ignorado:'➖ Ignorado'};
+const AU_SEG=[['','⏳ Pendiente'],['escrito','💬 Le escribí'],['charlando','🗣️ Charlando'],['agendo','📅 Agendó sesión'],['cliente','⭐ Es cliente'],['no','➖ No interesa']];
 async function _auCargar(){
   const desde=_au.per?new Date(Date.now()-_au.per*864e5).toISOString():null;
   let q=_sb.from('automatizaciones').select('id,data,created_at').order('created_at',{ascending:false}).limit(2000);
@@ -15941,6 +15942,7 @@ async function renderContAuto(){
       ${porPost.map(x=>`<div style="display:flex;justify-content:space-between;gap:8px;font-size:13px;padding:4px 0;border-bottom:1px solid var(--border)"><span>${x.red==='tiktok'?'🎵':'📸'} ${x.link?`<a href="${E(x.link)}" target="_blank" rel="noopener" style="color:var(--gl)">ver publicación</a>`:E(String(x.k).slice(0,24))}</span><span>💬 ${x.men} · 🗨️ ${x.pub}</span></div>`).join('')}</div>
   </div>`:''}
 
+  ${_auSeguimientoHtml()}
   <div style="font-size:12px;font-weight:700;color:var(--gold);text-transform:uppercase;letter-spacing:.5px;margin-bottom:8px">📋 Registro (últimos ${Math.min(R.length,100)})</div>
   ${R.length?`<div style="overflow-x:auto"><table><thead><tr><th>Cuándo</th><th>Red</th><th>Usuario</th><th>Palabra</th><th>Qué hizo</th><th>Estado</th><th>Comentario</th></tr></thead><tbody>
     ${R.slice(0,100).map(x=>`<tr><td style="white-space:nowrap">${new Date(x.creado).toLocaleString('es-AR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})}</td><td>${x.red==='tiktok'?'🎵':'📸'}</td><td>${E(x.usuario||'')}</td><td><b>${E(x.palabra||'')}</b></td><td>${E(AU_ACC[x.accion]||x.accion||'')}</td>
@@ -15953,12 +15955,58 @@ async function renderContAuto(){
       Las tres funciones reciben la <b>clave de n8n</b> (la muestra el SQL 65 al correrlo; no está en esta página):<br>
       • <code>POST n8n_config</code> {"p_clave"} → palabras activas, link de la guía (es/pt/en), mensajes, respuestas y si está en pausa.<br>
       • <code>POST n8n_ya_enviado</code> {"p_clave","p_red","p_usuario","p_palabra"} → true si ya se le mandó.<br>
-      • <code>POST n8n_registrar</code> {"p_clave","p_datos":{red, tipo:"comentario", accion:"mensaje_boton"|"boton_tocado"|"mensaje_privado"|"respuesta_publica"|"ignorado", estado:"ok"|"error", usuario, palabra, area, idioma, post_id, post_link, comentario, error}}.<br>
+      • <code>POST n8n_registrar</code> {"p_clave","p_datos":{red, tipo:"comentario", accion:"mensaje_boton"|"boton_tocado"|"mensaje_privado"|"respuesta_publica"|"respondio"|"ignorado", estado:"ok"|"error", usuario, palabra, area, idioma, post_id, post_link, comentario, texto, error}}.<br>
+      Si la persona <b>responde el mensaje</b> con texto, registrar <code>accion:"respondio"</code> con <code>texto</code> (solo si antes recibió algo de la automatización).<br>
       Si <code>modo</code> = "boton": comentario → respuesta pública + mensaje con botón (<code>boton_mensaje_*</code>, <code>boton_texto_*</code>, registrar <code>mensaje_boton</code>) → al tocarlo registrar <code>boton_tocado</code> y mandar la guía (<code>mensaje_*</code>, registrar <code>mensaje_privado</code>). Si <code>modo</code> = "directo": la guía va en el primer mensaje.<br>
       Respuesta pública: una AL AZAR de <code>respuestas</code> (<code>respuestas_pt</code> / <code>respuestas_en</code> según el idioma del comentario; igual con <code>*_es/_pt/_en</code> de los mensajes).<br>
       Si <code>pausado</code> es true, n8n no tiene que mandar nada. No usar la clave maestra (service key) de Supabase.
     </div>
   </details>`;
+}
+/* 👥 Seguimiento: una fila por persona (qué publicación comentó, si tocó el botón, si recibió la guía, si respondió) + estado y nota tuyos (cfg.seguimiento) */
+let _auSegFil='todos';
+function _auPersonas(){
+  const m=new Map();
+  [..._au.regs].reverse().forEach(x=>{
+    const u=String(x.usuario||'').replace(/^@/,'').toLowerCase();if(!u||x.estado!=='ok')return;
+    const o=m.get(u)||{u,red:x.red,primero:x.creado,ultimo:x.creado,palabras:new Set(),idioma:'',post:'',comentario:'',boton:false,toco:false,guia:false,resp:[],ign:0};
+    o.ultimo=x.creado;if(x.palabra)o.palabras.add(x.palabra);if(x.idioma)o.idioma=x.idioma;
+    if(x.post_link&&!o.post)o.post=x.post_link;if(x.comentario&&!o.comentario)o.comentario=x.comentario;
+    if(x.accion==='mensaje_boton')o.boton=true;if(x.accion==='boton_tocado')o.toco=true;if(x.accion==='mensaje_privado')o.guia=true;
+    if(x.accion==='respondio'&&x.texto)o.resp.push({t:x.texto,f:x.creado});if(x.accion==='ignorado')o.ign++;
+    m.set(u,o);
+  });
+  return [...m.values()].sort((a,b)=>new Date(b.ultimo)-new Date(a.ultimo));
+}
+function _auSeguimientoHtml(){
+  const E=_igE,S=_au.cfg.seguimiento||{},P=_auPersonas();
+  if(!P.length)return '';
+  const est=u=>(S[u]||{}).e||'';
+  const cnt=k=>P.filter(p=>k==='todos'||(k==='resp'?p.resp.length:k==='pend'?!est(p.u):est(p.u)===k)).length;
+  const L=P.filter(p=>_auSegFil==='todos'||(_auSegFil==='resp'?p.resp.length:_auSegFil==='pend'?!est(p.u):est(p.u)===_auSegFil));
+  const f=d=>new Date(d).toLocaleDateString('es-AR',{day:'2-digit',month:'2-digit'});
+  const chip=(k,t)=>`<button class="btn btn-sm ${_auSegFil===k?'btn-p':'btn-s'}" onclick="_auSegFil='${k}';renderContAuto()">${t} (${cnt(k)})</button>`;
+  return `<div class="card" style="padding:14px 16px;margin-bottom:16px">
+    <div style="font-size:12px;font-weight:700;color:var(--gold);text-transform:uppercase;letter-spacing:.5px;margin-bottom:4px">👥 Seguimiento de personas</div>
+    <div style="font-size:12px;color:var(--muted);margin-bottom:10px">Quién comentó, en qué publicación, si tocó el botón, si recibió la guía y si te respondió. Anotá cómo sigue cada uno.</div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px">${chip('todos','Todos')}${chip('resp','↩️ Respondieron')}${chip('pend','⏳ Pendientes')}${AU_SEG.slice(1).map(([k,t])=>chip(k,t)).join('')}</div>
+    <div style="overflow-x:auto"><table><thead><tr><th>Persona</th><th>Comentó en</th><th>Recorrido</th><th>Respondió</th><th>Seguimiento</th><th>Nota</th></tr></thead><tbody>
+    ${L.slice(0,200).map(p=>{const s=S[p.u]||{},ue=encodeURIComponent(p.u),ua=p.u.replace(/'/g,'');return `<tr>
+      <td style="white-space:nowrap"><a href="https://instagram.com/${ue}" target="_blank" rel="noopener" style="color:var(--gl);font-weight:700">@${E(p.u)}</a>
+        <div style="font-size:11px;color:var(--muted)">${f(p.primero)} · ${[...p.palabras].map(E).join(', ')}${p.idioma?' · '+p.idioma.toUpperCase():''}</div>
+        <a href="https://ig.me/m/${ue}" target="_blank" rel="noopener" style="font-size:11px;color:var(--gold)">💬 Abrir chat</a></td>
+      <td style="font-size:12px;max-width:200px">${p.post?`<a href="${E(p.post)}" target="_blank" rel="noopener" style="color:var(--gl)">📸 ver publicación</a>`:'—'}${p.comentario?`<div style="color:var(--muted)">“${E(String(p.comentario).slice(0,60))}”</div>`:''}</td>
+      <td style="white-space:nowrap;font-size:12px">${p.boton?'👆':'·'} ${p.toco?'✅':'·'} ${p.guia?'📄':'·'}<div style="font-size:10.5px;color:var(--muted)">${p.guia?'recibió la guía':p.boton?(p.toco?'tocó el botón':'no tocó el botón'):'—'}</div></td>
+      <td style="font-size:12px;max-width:240px">${p.resp.length?p.resp.slice(-2).map(r=>`<div>↩️ “${E(String(r.t).slice(0,90))}” <span style="color:var(--muted);font-size:10.5px">${f(r.f)}</span></div>`).join(''):'<span style="color:var(--muted)">—</span>'}</td>
+      <td><select onchange="auSeg('${ua}','e',this.value)" style="width:140px">${AU_SEG.map(([k,t])=>`<option value="${k}" ${(s.e||'')===k?'selected':''}>${t}</option>`).join('')}</select></td>
+      <td><input value="${E(s.n||'')}" placeholder="Nota…" onchange="auSeg('${ua}','n',this.value)" style="width:170px;font-size:12px"></td></tr>`;}).join('')}
+    </tbody></table></div>${L.length>200?'<div style="font-size:11px;color:var(--muted)">Mostrando 200.</div>':''}
+  </div>`;
+}
+async function auSeg(u,k,v){
+  _au.cfg.seguimiento=_au.cfg.seguimiento||{};
+  const o=_au.cfg.seguimiento[u]||{};o[k]=String(v).trim().slice(0,300);o.f=new Date().toISOString();_au.cfg.seguimiento[u]=o;
+  if(await _auGuardar('✓ Seguimiento guardado')&&k==='e')renderContAuto();
 }
 async function _auGuardar(msg){
   const {error}=await _sb.from('configuracion').upsert({id:'cfg_automatizaciones',data:{..._au.cfg,actualizado:new Date().toISOString()},updated_at:new Date().toISOString()});
