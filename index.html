@@ -17786,21 +17786,26 @@ async function _cnfEventos(){
     if(error)break;(data||[]).forEach(r=>evs.push(r.data||{}));if(!data||data.length<1000)break;}}catch(e){}
   _cnfEvs=evs;_cnfEvsT=Date.now();return evs;
 }
-const _cnfNumCod=c=>parseInt(String(c||'').slice(3))||0;
-const _cnfSigCod=()=>'CB-'+String(Math.max(0,..._cnf.lugares.map(l=>_cnfNumCod(l.codigo)),...(_cnf.impresos||[]).map(i=>_cnfNumCod(i.codigo)))+1).padStart(2,'0');
-const _cnfLibres=()=>(_cnf.impresos||[]).filter(i=>!_cnf.lugares.some(l=>l.codigo===i.codigo)).sort((a,b)=>_cnfNumCod(a.codigo)-_cnfNumCod(b.codigo));
+// Series de códigos por ciudad (pedido 10/12): BZ-01 Búzios, AR-01 Arraial, CF-01 Cabo Frío, CB-01 general
+const CNF_SERIES=[['BZ','Búzios'],['AR','Arraial do Cabo'],['CF','Cabo Frío'],['CB','General']];
+const CNF_COD_RE=/^[A-Z]{2,4}-[A-Z0-9]{1,8}$/;
+const _cnfNumCod=c=>parseInt(String(c||'').split('-').pop())||0;
+const _cnfPref=c=>String(c||'').split('-')[0];
+const _cnfSigCod=(pref='CB')=>pref+'-'+String(Math.max(0,...[..._cnf.lugares.map(l=>l.codigo),...(_cnf.impresos||[]).map(i=>i.codigo)].filter(c=>_cnfPref(c)===pref).map(_cnfNumCod))+1).padStart(2,'0');
+const _cnfLibres=()=>(_cnf.impresos||[]).filter(i=>!_cnf.lugares.some(l=>l.codigo===i.codigo)).sort((a,b)=>_cnfPref(a.codigo).localeCompare(_cnfPref(b.codigo))||(_cnfNumCod(a.codigo)||1e4)-(_cnfNumCod(b.codigo)||1e4)||a.codigo.localeCompare(b.codigo));
+const _cnfSerie=()=>{try{return localStorage.getItem('cnf_serie')||'BZ';}catch(e){return 'BZ';}};
 let _cnf=null,_cnfBase=null,_cnfMap=null,_cnfFormMap=null,_cnfMk=null,_cnfPt=null,_cnfEdit=null,_cnfAbierto=null;
 async function _cnfCargar(){
   if(_cnf)return _cnf;
   try{const {data}=await _sb.from('configuracion').select('data').eq('id',CNF_ID).maybeSingle();
-    const d=data?.data||{};_cnf={lugares:d.lugares||[],entregas:d.entregas||[],impresos:d.impresos||[],diseno:d.diseno||null};}
-  catch(e){_cnf={lugares:[],entregas:[],impresos:[],diseno:null};}
+    const d=data?.data||{};_cnf={lugares:d.lugares||[],entregas:d.entregas||[],impresos:d.impresos||[],lotes:d.lotes||[],diseno:d.diseno||null};}
+  catch(e){_cnf={lugares:[],entregas:[],impresos:[],lotes:[],diseno:null};}
   _cnfBase=JSON.parse(JSON.stringify(_cnf));return _cnf;
 }
 async function _cnfGuardar(msg){
   let out=_cnf;
   try{const {data}=await _sb.from('configuracion').select('data').eq('id',CNF_ID).maybeSingle();
-    const r=data?.data;if(r)out={lugares:mezclarLista(_cnfBase.lugares,_cnf.lugares,r.lugares||[]),entregas:mezclarLista(_cnfBase.entregas,_cnf.entregas,r.entregas||[]),impresos:mezclarLista(_cnfBase.impresos||[],_cnf.impresos||[],r.impresos||[]),diseno:_cnf.diseno||r.diseno||null};}catch(e){}
+    const r=data?.data;if(r)out={lugares:mezclarLista(_cnfBase.lugares,_cnf.lugares,r.lugares||[]),entregas:mezclarLista(_cnfBase.entregas,_cnf.entregas,r.entregas||[]),impresos:mezclarLista(_cnfBase.impresos||[],_cnf.impresos||[],r.impresos||[]),lotes:mezclarLista(_cnfBase.lotes||[],_cnf.lotes||[],r.lotes||[]),diseno:_cnf.diseno||r.diseno||null};}catch(e){}
   const {error}=await _sb.from('configuracion').upsert({id:CNF_ID,data:{...out,actualizado:new Date().toISOString()},updated_at:new Date().toISOString()});
   if(error){toast('⚠️ No se pudo guardar: '+error.message,'err');return false;}
   _cnf=out;_cnfBase=JSON.parse(JSON.stringify(out));if(msg)toast(msg);renderConsFlyers();return true;
@@ -17856,7 +17861,7 @@ async function renderConsFlyers(){
         <input id="cnfNom" placeholder="Nombre del lugar (ej: Café da Rua)" value="${E(ed?.nombre||'')}" style="grid-column:1/-1">
         <input id="cnfCiu" placeholder="Ciudad" value="${E(ed?.ciudad||'Búzios')}">
         ${ed?'':'<input id="cnfCant" type="number" min="0" placeholder="Flyers que pegué (ej: 1)">'}
-        ${ed?'':`<select id="cnfCod" style="grid-column:1/-1">${_cnfLibres().map(i=>`<option value="${E(i.codigo)}">🔳 Pegué el flyer ${E(i.codigo)} (impreso ${fd(i.f)})</option>`).join('')}<option value="">➕ Código nuevo (${_cnfSigCod()})</option></select>`}
+        ${ed?'':`<select id="cnfCod" style="grid-column:1/-1" onchange="const s=CNF_SERIES.find(x=>x[0]===_cnfPref(this.value));if(s&&s[0]!=='CB')document.getElementById('cnfCiu').value=s[1]">${_cnfLibres().map(i=>`<option value="${E(i.codigo)}">🔳 Pegué el flyer ${E(i.codigo)} (impreso ${fd(i.f)})</option>`).join('')}<option value="">➕ Código nuevo (${_cnfSigCod()})</option></select>`}
         <input id="cnfNota" placeholder="Nota (opcional: dónde quedaron, contacto…)" value="${E(ed?.nota||'')}" style="grid-column:1/-1">
       </div>
       <div style="display:flex;gap:8px;align-items:center;margin:10px 0 6px;flex-wrap:wrap">
@@ -17987,14 +17992,29 @@ function _cnfImprimirHtml(ST){
         <label style="font-size:12px;display:flex;gap:6px;align-items:center;margin-top:8px"><input type="checkbox" ${D.cod?'checked':''} onchange="_cnf.diseno={...CNF_DIS0,...(_cnf.diseno||{}),cod:this.checked};_cnfPrevia();_cnfGuardar()"> Código chiquito en la esquina de abajo (CB-05), para saber cuál es cuál</label>
         <div style="font-size:11px;color:var(--muted);margin-top:4px">${D.dos?'QR 1: abre la página de Consciencia (con el botón fijo de WhatsApp). QR 2: pasa por la página (cuenta el escaneo) y abre directo el Instagram.':'El QR abre la página de Consciencia con el botón de WhatsApp.'}</div>
         <div style="display:flex;gap:8px;align-items:center;margin-top:12px;flex-wrap:wrap">
-          <input id="cnfNImp" type="number" min="1" max="60" value="2" style="width:70px">
-          <button class="btn btn-p" onclick="cnfImprimir()">🖨️ Generar flyers</button>
-          <label class="btn btn-s btn-sm">🔄 Cambiar diseño<input type="file" accept="image/png,image/jpeg" style="display:none" onchange="cnfSubirDiseno(this.files[0])"></label>
+          <select id="cnfSerie" onchange="try{localStorage.setItem('cnf_serie',this.value)}catch(e){};document.getElementById('cnfProx').textContent=_cnfSigCod(this.value)">${CNF_SERIES.map(([k,t])=>`<option value="${k}" ${_cnfSerie()===k?'selected':''}>${t} (${k}-01…)</option>`).join('')}</select>
+          <input id="cnfNImp" type="number" min="1" max="60" value="2" style="width:64px" title="Cuántos">
+          <button class="btn btn-p" onclick="cnfImprimir()">🖨️ Generar PDF</button>
         </div>
-        <div style="font-size:11.5px;color:var(--muted);margin-top:6px">Cada flyer sale con su propio QR (próximo: <b>${_cnfSigCod()}</b>). Se abre una hoja lista para imprimir o «Guardar como PDF». Imprimí sin márgenes / «Ajustar a la página».</div>
+        <div style="font-size:11.5px;color:var(--muted);margin-top:4px">Próximo código de esta serie: <b id="cnfProx">${_cnfSigCod(_cnfSerie())}</b></div>
+        <div style="display:flex;gap:8px;align-items:center;margin-top:8px;flex-wrap:wrap">
+          <input id="cnfCods" placeholder="o códigos puntuales: BZ-07, CF-12, BZ-POSADA" style="flex:1;min-width:200px">
+          <button class="btn btn-s btn-sm" onclick="cnfImprimir(null,true)">🖨️ Generar esos</button>
+        </div>
+        <div style="font-size:11.5px;color:var(--muted);margin-top:6px">Cada flyer sale con su propio QR. Se arma un <b>PDF A4</b> que queda guardado abajo en «📁 PDFs generados». Imprimí sin márgenes / «Ajustar a la página».</div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
+          <label class="btn btn-s btn-sm">🔄 Cambiar diseño<input type="file" accept="image/png,image/jpeg" style="display:none" onchange="cnfSubirDiseno(this.files[0])"></label>
+          <button class="btn btn-s btn-sm" onclick="cnfResetPos()" title="Los QR vuelven a los recuadros del flyer">↺ QR a su lugar original</button>
+        </div>
+        ${(D.anteriores||[]).length?`<div style="font-size:12px;margin-top:10px">🕘 <b>Diseños anteriores</b> (tocá uno para volver a usarlo):</div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:4px">${D.anteriores.map((u,i)=>`<img src="${E(u)}" onclick="cnfUsarAnterior(${i})" title="Volver a este diseño" style="width:54px;height:76px;object-fit:cover;border-radius:4px;border:1px solid var(--border);cursor:pointer">`).join('')}</div>`:''}
       </div></div>`}
-    ${lib.length?`<div style="margin-top:12px;font-size:12.5px">📦 <b>Impresos sin pegar todavía (${lib.length}):</b> ${lib.map(i=>`<span style="display:inline-block;background:var(--card2);border:1px solid var(--border);border-radius:8px;padding:2px 8px;margin:2px" title="Impreso ${fd(i.f)}${ST&&ST[i.codigo]?' · '+ST[i.codigo].esc+' escaneos':''}">${E(i.codigo)}${ST&&ST[i.codigo]?.esc?' · 📱'+ST[i.codigo].esc:''} <a href="#" onclick="event.preventDefault();cnfImprimir(['${E(i.codigo)}'])" title="Reimprimir">🖨️</a> <a href="#" onclick="event.preventDefault();cnfBorrarImpreso('${E(i.codigo)}')" title="Lo descarté">✕</a></span>`).join('')}
+    ${lib.length?`<div style="margin-top:12px;font-size:12.5px">📦 <b>Impresos sin pegar todavía (${lib.length}):</b> ${lib.map(i=>`<span style="display:inline-block;background:var(--card2);border:1px solid var(--border);border-radius:8px;padding:2px 8px;margin:2px" title="Impreso ${fd(i.f)}${ST&&ST[i.codigo]?' · '+ST[i.codigo].esc+' escaneos':''}">${E(i.codigo)}${ST&&ST[i.codigo]?.esc?' · 📱'+ST[i.codigo].esc:''} <a href="#" onclick="event.preventDefault();cnfImprimir(['${E(i.codigo)}'])" title="Reimprimir (PDF)">🖨️</a> <a href="#" onclick="event.preventDefault();cnfBorrarImpreso('${E(i.codigo)}')" title="Lo descarté">✕</a></span>`).join('')}
       <div style="font-size:11.5px;color:var(--muted);margin-top:4px">Cuando lo pegues, cargá el lugar abajo y elegí ese código en «Pegué el flyer…».</div></div>`:''}
+    ${(_cnf.lotes||[]).length?`<details style="margin-top:12px" ${(_cnf.lotes||[]).length<=5?'open':''}><summary style="cursor:pointer;font-size:12.5px;font-weight:700">📁 PDFs generados (${_cnf.lotes.length})</summary>
+      ${[..._cnf.lotes].sort((a,b)=>(b.ts||'').localeCompare(a.ts||'')).map(l=>`<div style="display:flex;gap:10px;align-items:center;font-size:12.5px;padding:4px 0;border-bottom:1px solid var(--border)">
+        <span style="min-width:60px">${fd(l.f)}</span><span style="flex:1"><b>${l.codigos.length} flyer${l.codigos.length>1?'s':''}</b> · ${l.codigos.map(E).join(', ')}${l.nota?' · <span style="color:var(--muted)">'+E(l.nota)+'</span>':''}</span>
+        <a class="btn btn-s btn-sm" href="${E(l.pdf)}" target="_blank" rel="noopener">⬇️ PDF</a></div>`).join('')}</details>`:''}
   </div>`;
 }
 let _cnfImgCache={};
@@ -18019,7 +18039,7 @@ async function _cnfComponer(codigo,anchoMax){
 }
 async function _cnfPrevia(){
   const el=document.getElementById('cnfPrev');if(!el||!_cnf.diseno?.img)return;
-  try{const cv=await _cnfComponer(_cnfSigCod(),520);el.width=cv.width;el.height=cv.height;el.getContext('2d').drawImage(cv,0,0);}catch(e){toast('⚠️ '+e.message,'err');}
+  try{const cv=await _cnfComponer(_cnfSigCod(_cnfSerie()),520);el.width=cv.width;el.height=cv.height;el.getContext('2d').drawImage(cv,0,0);}catch(e){toast('⚠️ '+e.message,'err');}
 }
 async function cnfSubirDiseno(f){
   if(!f)return;if(!/image\/(png|jpeg)/.test(f.type)){toast('⚠️ Tiene que ser PNG o JPG','err');return;}
@@ -18028,26 +18048,73 @@ async function cnfSubirDiseno(f){
   const {error}=await _sb.storage.from('encuentros').upload(path,f,{contentType:f.type,cacheControl:'31536000'});
   if(error){toast('⚠️ '+error.message,'err');return;}
   const url=_sb.storage.from('encuentros').getPublicUrl(path).data.publicUrl;
-  _cnf.diseno={...CNF_DIS0,...(_cnf.diseno||{}),img:url};
-  await _cnfGuardar('✓ Diseño cargado · ahora ubicá el QR');
+  const prev=_cnf.diseno||{},ant=[prev.img,...(prev.anteriores||[])].filter(Boolean).filter(u=>u!==url).slice(0,8);
+  _cnf.diseno={...CNF_DIS0,...prev,img:url,anteriores:ant};
+  await _cnfGuardar('✓ Diseño cargado'+(ant.length?' · el anterior queda en «Diseños anteriores»':''));
 }
-async function cnfImprimir(codigos){
+async function cnfResetPos(){
+  if(!confirm('¿Volver los QR a su lugar y tamaño original?'))return;
+  const d=_cnf.diseno||{};_cnf.diseno={...CNF_DIS0,img:d.img,anteriores:d.anteriores||[]};
+  await _cnfGuardar('↺ QR en su lugar original');
+}
+async function cnfUsarAnterior(i){
+  const d=_cnf.diseno||{},ant=[...(d.anteriores||[])],u=ant[i];if(!u)return;
+  if(!confirm('¿Volver a usar este diseño? El actual pasa a «Diseños anteriores».'))return;
+  ant.splice(i,1);if(d.img)ant.unshift(d.img);
+  _cnf.diseno={...d,img:u,anteriores:ant.slice(0,8)};
+  await _cnfGuardar('🕘 Diseño restaurado');
+}
+let _jspdfP=null;
+function _jspdfLib(){
+  return _jspdfP||(_jspdfP=new Promise((res,rej)=>{
+    if(window.jspdf)return res(window.jspdf.jsPDF);
+    const sc=document.createElement('script');sc.src='https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js';
+    sc.onload=()=>res(window.jspdf.jsPDF);sc.onerror=()=>{_jspdfP=null;rej(new Error('No se pudo cargar el generador de PDF (¿sin internet?)'));};
+    document.head.appendChild(sc);
+  }));
+}
+async function cnfImprimir(codigos,puntuales){
   if(!_cnf.diseno?.img){toast('⚠️ Primero subí el diseño','err');return;}
+  let lista=codigos,nota=codigos?'reimpresión':'';
+  if(puntuales){
+    const raw=(document.getElementById('cnfCods')?.value||'').toUpperCase().split(/[\s,;]+/).filter(Boolean);
+    const mal=raw.filter(c=>!CNF_COD_RE.test(c));
+    if(!raw.length){toast('⚠️ Escribí los códigos, ej: BZ-07, CF-12','err');return;}
+    if(mal.length){toast('⚠️ Código no válido: '+mal.join(', ')+' (formato: 2 a 4 letras, guion, número o nombre: BZ-07, BZ-POSADA)','err');return;}
+    lista=[...new Set(raw)];
+    const usados=lista.filter(c=>_cnf.lugares.some(l=>l.codigo===c));
+    if(usados.length&&!confirm('Estos códigos ya están pegados en un lugar: '+usados.join(', ')+'. ¿Imprimirlos igual (reimpresión)?'))return;
+  }
   const w=window.open('','_blank');if(!w){toast('⚠️ El navegador bloqueó la ventana: permití ventanas emergentes','err');return;}
-  w.document.write('<p style="font-family:Arial;padding:30px">Armando los flyers…</p>');
-  let lista=codigos;
+  w.document.write('<p style="font-family:Arial;padding:30px">Armando el PDF de los flyers… (puede tardar unos segundos)</p>');
+  const hoy=_fbgHoy();
   if(!lista){
+    const pref=document.getElementById('cnfSerie')?.value||_cnfSerie();
     const n=Math.max(1,Math.min(60,parseInt(document.getElementById('cnfNImp')?.value)||1));
-    lista=[];const hoy=_fbgHoy();
-    for(let i=0;i<n;i++){const c=_cnfSigCod();_cnf.impresos=[...(_cnf.impresos||[]),{id:_fbgId('ci'),codigo:c,f:hoy}];lista.push(c);}
-    if(!await _cnfGuardar()){w.close();return;}
+    lista=[];
+    for(let i=0;i<n;i++){const c=_cnfSigCod(pref);_cnf.impresos=[...(_cnf.impresos||[]),{id:_fbgId('ci'),codigo:c,f:hoy}];lista.push(c);}
+  }else{
+    lista.forEach(c=>{if(!(_cnf.impresos||[]).some(i=>i.codigo===c)&&!_cnf.lugares.some(l=>l.codigo===c))_cnf.impresos=[...(_cnf.impresos||[]),{id:_fbgId('ci'),codigo:c,f:hoy}];});
   }
   try{
-    const pags=[];for(const c of lista){const cv=await _cnfComponer(c);pags.push(cv.toDataURL('image/jpeg',.93));}
-    w.document.open();
-    w.document.write(`<!DOCTYPE html><html><head><title>Flyers ${lista[0]}${lista.length>1?' a '+lista[lista.length-1]:''}</title><style>@page{size:A4;margin:0}html,body{margin:0;padding:0;background:#888}img{display:block;width:210mm;height:297mm;object-fit:contain;background:#fff;margin:0 auto;page-break-after:always;break-after:page}@media screen{img{margin:10px auto;box-shadow:0 2px 10px #0005}}@media print{body{background:#fff}img{margin:0}}</style></head><body>${pags.map(s=>`<img src="${s}">`).join('')}<script>window.onload=()=>setTimeout(()=>print(),400)<\/script></body></html>`);
-    w.document.close();
-    toast('🖨️ '+lista.length+' flyers: '+lista.join(', '));
+    const JsPDF=await _jspdfLib();
+    const doc=new JsPDF({orientation:'portrait',unit:'mm',format:'a4',compress:true});
+    for(let i=0;i<lista.length;i++){
+      const cv=await _cnfComponer(lista[i]);
+      if(i)doc.addPage('a4','portrait');
+      const r=cv.height/cv.width,h=Math.min(297,210*r),wmm=h/r;
+      doc.addImage(cv.toDataURL('image/jpeg',.9),'JPEG',(210-wmm)/2,(297-h)/2,wmm,h,undefined,'FAST');
+    }
+    const blob=doc.output('blob'),nombre='flyers_'+lista[0]+(lista.length>1?'_a_'+lista[lista.length-1]:'')+'_'+hoy+'.pdf';
+    let url='';
+    const path='flyers/pdf/'+Date.now()+'_'+nombre.replace(/[^A-Za-z0-9._-]/g,'');
+    const up=await _sb.storage.from('encuentros').upload(path,blob,{contentType:'application/pdf',cacheControl:'31536000'});
+    if(!up.error)url=_sb.storage.from('encuentros').getPublicUrl(path).data.publicUrl;
+    _cnf.lotes=[...(_cnf.lotes||[]),{id:_fbgId('cp'),f:hoy,ts:new Date().toISOString(),codigos:lista,pdf:url,nota}];
+    if(!url)_cnf.lotes.pop();
+    await _cnfGuardar();
+    w.location.href=url||URL.createObjectURL(blob);
+    toast('🖨️ PDF listo: '+lista.join(', ')+(url?' · guardado en «📁 PDFs generados»':' · ⚠️ no se pudo guardar copia: '+up.error.message));
   }catch(e){w.close();toast('⚠️ '+e.message,'err');}
 }
 async function cnfBorrarImpreso(cod){
