@@ -17786,19 +17786,21 @@ async function _cnfEventos(){
     if(error)break;(data||[]).forEach(r=>evs.push(r.data||{}));if(!data||data.length<1000)break;}}catch(e){}
   _cnfEvs=evs;_cnfEvsT=Date.now();return evs;
 }
-const _cnfSigCod=()=>'CB-'+String(Math.max(0,..._cnf.lugares.map(l=>parseInt((l.codigo||'').slice(3))||0))+1).padStart(2,'0');
+const _cnfNumCod=c=>parseInt(String(c||'').slice(3))||0;
+const _cnfSigCod=()=>'CB-'+String(Math.max(0,..._cnf.lugares.map(l=>_cnfNumCod(l.codigo)),...(_cnf.impresos||[]).map(i=>_cnfNumCod(i.codigo)))+1).padStart(2,'0');
+const _cnfLibres=()=>(_cnf.impresos||[]).filter(i=>!_cnf.lugares.some(l=>l.codigo===i.codigo)).sort((a,b)=>_cnfNumCod(a.codigo)-_cnfNumCod(b.codigo));
 let _cnf=null,_cnfBase=null,_cnfMap=null,_cnfFormMap=null,_cnfMk=null,_cnfPt=null,_cnfEdit=null,_cnfAbierto=null;
 async function _cnfCargar(){
   if(_cnf)return _cnf;
   try{const {data}=await _sb.from('configuracion').select('data').eq('id',CNF_ID).maybeSingle();
-    const d=data?.data||{};_cnf={lugares:d.lugares||[],entregas:d.entregas||[]};}
-  catch(e){_cnf={lugares:[],entregas:[]};}
+    const d=data?.data||{};_cnf={lugares:d.lugares||[],entregas:d.entregas||[],impresos:d.impresos||[],diseno:d.diseno||null};}
+  catch(e){_cnf={lugares:[],entregas:[],impresos:[],diseno:null};}
   _cnfBase=JSON.parse(JSON.stringify(_cnf));return _cnf;
 }
 async function _cnfGuardar(msg){
   let out=_cnf;
   try{const {data}=await _sb.from('configuracion').select('data').eq('id',CNF_ID).maybeSingle();
-    const r=data?.data;if(r)out={lugares:mezclarLista(_cnfBase.lugares,_cnf.lugares,r.lugares||[]),entregas:mezclarLista(_cnfBase.entregas,_cnf.entregas,r.entregas||[])};}catch(e){}
+    const r=data?.data;if(r)out={lugares:mezclarLista(_cnfBase.lugares,_cnf.lugares,r.lugares||[]),entregas:mezclarLista(_cnfBase.entregas,_cnf.entregas,r.entregas||[]),impresos:mezclarLista(_cnfBase.impresos||[],_cnf.impresos||[],r.impresos||[]),diseno:_cnf.diseno||r.diseno||null};}catch(e){}
   const {error}=await _sb.from('configuracion').upsert({id:CNF_ID,data:{...out,actualizado:new Date().toISOString()},updated_at:new Date().toISOString()});
   if(error){toast('⚠️ No se pudo guardar: '+error.message,'err');return false;}
   _cnf=out;_cnfBase=JSON.parse(JSON.stringify(out));if(msg)toast(msg);renderConsFlyers();return true;
@@ -17841,6 +17843,8 @@ async function renderConsFlyers(){
     ${kpi('✨','Lugares nuevos',nuevosMes,'este mes · '+totMes+' flyers pegados','go')}
   </div>
 
+  ${_cnfImprimirHtml(ST)}
+
   <div id="cnfLugares" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:14px;margin-bottom:16px">
     <div class="card" style="padding:14px 16px">
       <div style="font-size:12px;font-weight:700;color:var(--gold);text-transform:uppercase;letter-spacing:.5px;margin-bottom:10px">🗺️ Mapa de lugares</div>
@@ -17852,6 +17856,7 @@ async function renderConsFlyers(){
         <input id="cnfNom" placeholder="Nombre del lugar (ej: Café da Rua)" value="${E(ed?.nombre||'')}" style="grid-column:1/-1">
         <input id="cnfCiu" placeholder="Ciudad" value="${E(ed?.ciudad||'Búzios')}">
         ${ed?'':'<input id="cnfCant" type="number" min="0" placeholder="Flyers que pegué (ej: 1)">'}
+        ${ed?'':`<select id="cnfCod" style="grid-column:1/-1">${_cnfLibres().map(i=>`<option value="${E(i.codigo)}">🔳 Pegué el flyer ${E(i.codigo)} (impreso ${fd(i.f)})</option>`).join('')}<option value="">➕ Código nuevo (${_cnfSigCod()})</option></select>`}
         <input id="cnfNota" placeholder="Nota (opcional: dónde quedaron, contacto…)" value="${E(ed?.nota||'')}" style="grid-column:1/-1">
       </div>
       <div style="display:flex;gap:8px;align-items:center;margin:10px 0 6px;flex-wrap:wrap">
@@ -17886,7 +17891,7 @@ async function renderConsFlyers(){
       ${ab?`<tr><td colspan="9" style="background:var(--card2)">${x.en.length?x.en.map(e=>`<div style="display:flex;gap:10px;align-items:center;font-size:12.5px;padding:3px 0"><span style="min-width:70px">${fd(e.f)}</span><b>${+e.n||0} flyers</b><span style="color:var(--muted);flex:1">${E(e.nota||'')}</span><button class="btn btn-s btn-sm" style="padding:1px 7px" onclick="cnfBorrarEntrega('${e.id}')">🗑</button></div>`).join(''):'<span style="font-size:12px;color:var(--muted)">Todavía no registraste flyers pegados acá.</span>'}</td></tr>`:''}`;}).join('')}
   </tbody></table></div>`:'<div style="font-size:12.5px;color:var(--muted)">Todavía no cargaste lugares. Agregá el primero arriba.</div>'}
   <div style="font-size:11.5px;color:var(--muted);margin-top:10px;line-height:1.6">Cada lugar es un punto donde pegaste el flyer plastificado y tiene su propio QR («🔳 QR»: lo descargás, lo ponés en el flyer, lo imprimís y lo plastificás). El QR abre la página de Consciencia y cuenta el escaneo; también se cuenta si después tocan WhatsApp o Instagram (sin datos personales). «📌 Pegué otro» suma uno más en el mismo lugar. Escaneos de la página sin código de lugar: ${SIN.esc} (WhatsApp ${SIN.wa}). Desde el celular, «📍 Usar mi ubicación» marca el lugar donde estás parado.</div>`;
-  _fjMapaResize();setTimeout(()=>{_fjMapaLineas(FJM_CONSC);_cnfInitMapas(R,ed);},30);
+  _fjMapaResize();setTimeout(()=>{_fjMapaLineas(FJM_CONSC);_cnfInitMapas(R,ed);_cnfPrevia();},30);
 }
 function _cnfInitMapas(R,ed){
   if(typeof L==='undefined')return;
@@ -17930,7 +17935,7 @@ async function cnfGuardarLugar(){
     _cnfEdit=null;await _cnfGuardar('✓ Lugar actualizado');return;
   }
   if(_cnf.lugares.some(l=>_fbgNorm(l.nombre)===_fbgNorm(nombre))&&!confirm('Ya hay un lugar llamado «'+nombre+'». ¿Agregarlo igual?'))return;
-  const l={id:_fbgId('cl'),codigo:_cnfSigCod(),nombre,ciudad:v('cnfCiu'),nota:v('cnfNota'),...(_cnfPt?{lat:_cnfPt.lat,lng:_cnfPt.lng}:{})};
+  const l={id:_fbgId('cl'),codigo:v('cnfCod')||_cnfSigCod(),nombre,ciudad:v('cnfCiu'),nota:v('cnfNota'),...(_cnfPt?{lat:_cnfPt.lat,lng:_cnfPt.lng}:{})};
   _cnf.lugares.push(l);
   const n=parseInt(v('cnfCant'))||0;
   if(n>0)_cnf.entregas.push({id:_fbgId('ce'),l:l.id,f:_fbgHoy(),n});
@@ -17958,6 +17963,96 @@ async function cnfQR(lid){
     const a=document.createElement('a');a.download='QR_'+l.codigo+'_'+_aliSlug(l.nombre)+'.png';a.href=cv.toDataURL('image/png');a.click();
     toast('🔳 QR de '+l.codigo+' descargado · '+url);
   }catch(e){toast('⚠️ '+e.message,'err');}
+}
+/* ── 🖨️ Imprimir flyers A4 con QR propio (pedido 10/12): diseño subido 1 vez, QR ubicado con deslizadores,
+   cada flyer sale con su código CB-xx (queda «impreso sin pegar» hasta que lo asignás a un lugar). */
+// valores iniciales = los 2 recuadros del flyer «Comunidad Tropical» (WhatsApp izq. / Instagram der.)
+const CNF_DIS0={img:'',t:13.8,x:35.8,y:92.1,x2:64,y2:92.1,dos:true,cod:true};
+function _cnfImprimirHtml(ST){
+  const E=_encE,D={...CNF_DIS0,...(_cnf.diseno||{})},lib=_cnfLibres();
+  const fd=f=>f?new Date(f+'T12:00').toLocaleDateString('es-AR',{day:'2-digit',month:'2-digit'}):'';
+  const sl=(k,t,min,max)=>`<label style="font-size:12px;display:block;margin-top:6px">${t} <input type="range" min="${min}" max="${max}" value="${D[k]}" style="width:100%" oninput="_cnf.diseno={...CNF_DIS0,...(_cnf.diseno||{}),${k}:+this.value};_cnfPrevia()" onchange="_cnfGuardar()"></label>`;
+  return `<div class="card" style="padding:14px 16px;margin-bottom:16px">
+    <div style="font-size:12px;font-weight:700;color:var(--gold);text-transform:uppercase;letter-spacing:.5px;margin-bottom:6px">🖨️ Imprimir flyers con QR (A4)</div>
+    ${!D.img?`<div style="font-size:12.5px;color:var(--muted);margin-bottom:8px">Subí el diseño del flyer en <b>PNG o JPG</b> (tamaño A4, vertical). Si lo tenés en PDF o Canva, exportalo como PNG. Dejale un espacio libre para el QR.</div>
+      <label class="btn btn-p btn-sm">📤 Subir diseño<input type="file" accept="image/png,image/jpeg" style="display:none" onchange="cnfSubirDiseno(this.files[0])"></label>`
+    :`<div style="display:grid;grid-template-columns:minmax(180px,260px) 1fr;gap:16px;align-items:start">
+      <canvas id="cnfPrev" style="width:100%;border:1px solid var(--border);border-radius:6px;background:#fff"></canvas>
+      <div>
+        <div style="font-size:12px;color:var(--muted)">Mové el QR hasta el lugar libre del diseño:</div>
+        <label style="font-size:12px;display:flex;gap:6px;align-items:center;margin-top:6px"><input type="checkbox" ${D.dos?'checked':''} onchange="_cnf.diseno={...CNF_DIS0,...(_cnf.diseno||{}),dos:this.checked};_cnfGuardar()"> Dos QR: <b>página web</b> e <b>Instagram</b></label>
+        ${sl('t','Tamaño de los QR',6,45)}
+        <div style="font-size:12px;font-weight:700;margin-top:8px">${D.dos?'🌐 QR de la página':'QR'}</div>${sl('x','↔ Horizontal',0,100)}${sl('y','↕ Vertical',0,100)}
+        ${D.dos?`<div style="font-size:12px;font-weight:700;margin-top:8px">📸 QR de Instagram</div>${sl('x2','↔ Horizontal',0,100)}${sl('y2','↕ Vertical',0,100)}`:''}
+        <label style="font-size:12px;display:flex;gap:6px;align-items:center;margin-top:8px"><input type="checkbox" ${D.cod?'checked':''} onchange="_cnf.diseno={...CNF_DIS0,...(_cnf.diseno||{}),cod:this.checked};_cnfPrevia();_cnfGuardar()"> Código chiquito en la esquina de abajo (CB-05), para saber cuál es cuál</label>
+        <div style="font-size:11px;color:var(--muted);margin-top:4px">${D.dos?'QR 1: abre la página de Consciencia (con el botón fijo de WhatsApp). QR 2: pasa por la página (cuenta el escaneo) y abre directo el Instagram.':'El QR abre la página de Consciencia con el botón de WhatsApp.'}</div>
+        <div style="display:flex;gap:8px;align-items:center;margin-top:12px;flex-wrap:wrap">
+          <input id="cnfNImp" type="number" min="1" max="60" value="2" style="width:70px">
+          <button class="btn btn-p" onclick="cnfImprimir()">🖨️ Generar flyers</button>
+          <label class="btn btn-s btn-sm">🔄 Cambiar diseño<input type="file" accept="image/png,image/jpeg" style="display:none" onchange="cnfSubirDiseno(this.files[0])"></label>
+        </div>
+        <div style="font-size:11.5px;color:var(--muted);margin-top:6px">Cada flyer sale con su propio QR (próximo: <b>${_cnfSigCod()}</b>). Se abre una hoja lista para imprimir o «Guardar como PDF». Imprimí sin márgenes / «Ajustar a la página».</div>
+      </div></div>`}
+    ${lib.length?`<div style="margin-top:12px;font-size:12.5px">📦 <b>Impresos sin pegar todavía (${lib.length}):</b> ${lib.map(i=>`<span style="display:inline-block;background:var(--card2);border:1px solid var(--border);border-radius:8px;padding:2px 8px;margin:2px" title="Impreso ${fd(i.f)}${ST&&ST[i.codigo]?' · '+ST[i.codigo].esc+' escaneos':''}">${E(i.codigo)}${ST&&ST[i.codigo]?.esc?' · 📱'+ST[i.codigo].esc:''} <a href="#" onclick="event.preventDefault();cnfImprimir(['${E(i.codigo)}'])" title="Reimprimir">🖨️</a> <a href="#" onclick="event.preventDefault();cnfBorrarImpreso('${E(i.codigo)}')" title="Lo descarté">✕</a></span>`).join('')}
+      <div style="font-size:11.5px;color:var(--muted);margin-top:4px">Cuando lo pegues, cargá el lugar abajo y elegí ese código en «Pegué el flyer…».</div></div>`:''}
+  </div>`;
+}
+let _cnfImgCache={};
+function _cnfImg(url){
+  if(_cnfImgCache[url])return _cnfImgCache[url];
+  return _cnfImgCache[url]=new Promise((ok,ko)=>{const i=new Image();i.crossOrigin='anonymous';i.onload=()=>ok(i);i.onerror=()=>{delete _cnfImgCache[url];ko(new Error('No pude abrir el diseño'));};i.src=url;});
+}
+async function _cnfComponer(codigo,anchoMax){
+  const D={...CNF_DIS0,...(_cnf.diseno||{})},img=await _cnfImg(D.img);
+  // para imprimir se arma a ~300 dpi (2480 px de ancho en A4) aunque el diseño sea más chico: el QR sale nítido
+  const W=Math.round(anchoMax||Math.max(img.naturalWidth,2480)),H=Math.round(img.naturalHeight*W/img.naturalWidth);
+  const cv=document.createElement('canvas');cv.width=W;cv.height=H;const c=cv.getContext('2d');
+  c.imageSmoothingQuality='high';c.drawImage(img,0,0,W,H);
+  const lado=Math.round(W*D.t/100);
+  const poner=async(url,px,py)=>{const qr=await _qrDibujar(document.createElement('canvas'),url,lado,2,'#0E2620');
+    const x=Math.round((W-lado)*px/100),y=Math.round((H-lado)*py/100);
+    c.fillStyle='#fff';c.fillRect(x,y,lado,lado);c.imageSmoothingEnabled=false;c.drawImage(qr,x,y,lado,lado);c.imageSmoothingEnabled=true;};
+  if(D.dos){await poner(CNF_URL+codigo,D.x,D.y);await poner(CNF_URL+codigo+'&a=ig',D.x2,D.y2);}
+  else await poner(CNF_URL+codigo,D.x,D.y);
+  if(D.cod){const f=Math.max(10,Math.round(W*.011));c.font=`${f}px Arial`;c.textAlign='right';c.fillStyle='rgba(255,255,255,.55)';c.fillText(codigo,W-f,H-f*.8);}
+  return cv;
+}
+async function _cnfPrevia(){
+  const el=document.getElementById('cnfPrev');if(!el||!_cnf.diseno?.img)return;
+  try{const cv=await _cnfComponer(_cnfSigCod(),520);el.width=cv.width;el.height=cv.height;el.getContext('2d').drawImage(cv,0,0);}catch(e){toast('⚠️ '+e.message,'err');}
+}
+async function cnfSubirDiseno(f){
+  if(!f)return;if(!/image\/(png|jpeg)/.test(f.type)){toast('⚠️ Tiene que ser PNG o JPG','err');return;}
+  toast('📤 Subiendo diseño…');
+  const path='flyers/consciencia_'+Date.now()+'.'+(f.type==='image/png'?'png':'jpg');
+  const {error}=await _sb.storage.from('encuentros').upload(path,f,{contentType:f.type,cacheControl:'31536000'});
+  if(error){toast('⚠️ '+error.message,'err');return;}
+  const url=_sb.storage.from('encuentros').getPublicUrl(path).data.publicUrl;
+  _cnf.diseno={...CNF_DIS0,...(_cnf.diseno||{}),img:url};
+  await _cnfGuardar('✓ Diseño cargado · ahora ubicá el QR');
+}
+async function cnfImprimir(codigos){
+  if(!_cnf.diseno?.img){toast('⚠️ Primero subí el diseño','err');return;}
+  const w=window.open('','_blank');if(!w){toast('⚠️ El navegador bloqueó la ventana: permití ventanas emergentes','err');return;}
+  w.document.write('<p style="font-family:Arial;padding:30px">Armando los flyers…</p>');
+  let lista=codigos;
+  if(!lista){
+    const n=Math.max(1,Math.min(60,parseInt(document.getElementById('cnfNImp')?.value)||1));
+    lista=[];const hoy=_fbgHoy();
+    for(let i=0;i<n;i++){const c=_cnfSigCod();_cnf.impresos=[...(_cnf.impresos||[]),{id:_fbgId('ci'),codigo:c,f:hoy}];lista.push(c);}
+    if(!await _cnfGuardar()){w.close();return;}
+  }
+  try{
+    const pags=[];for(const c of lista){const cv=await _cnfComponer(c);pags.push(cv.toDataURL('image/jpeg',.93));}
+    w.document.open();
+    w.document.write(`<!DOCTYPE html><html><head><title>Flyers ${lista[0]}${lista.length>1?' a '+lista[lista.length-1]:''}</title><style>@page{size:A4;margin:0}html,body{margin:0;padding:0;background:#888}img{display:block;width:210mm;height:297mm;object-fit:contain;background:#fff;margin:0 auto;page-break-after:always;break-after:page}@media screen{img{margin:10px auto;box-shadow:0 2px 10px #0005}}@media print{body{background:#fff}img{margin:0}}</style></head><body>${pags.map(s=>`<img src="${s}">`).join('')}<script>window.onload=()=>setTimeout(()=>print(),400)<\/script></body></html>`);
+    w.document.close();
+    toast('🖨️ '+lista.length+' flyers: '+lista.join(', '));
+  }catch(e){w.close();toast('⚠️ '+e.message,'err');}
+}
+async function cnfBorrarImpreso(cod){
+  if(!confirm('¿Sacar '+cod+' de «impresos sin pegar»? (por ejemplo si se rompió o no lo vas a usar)'))return;
+  _cnf.impresos=(_cnf.impresos||[]).filter(i=>i.codigo!==cod);await _cnfGuardar('🗑 '+cod+' descartado');
 }
 async function cnfBorrarLugar(lid){
   const l=_cnf.lugares.find(x=>x.id===lid);if(!l)return;
