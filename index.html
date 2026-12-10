@@ -10937,7 +10937,8 @@ function copiarLinkFlyer(k){
 let _tesoroPremios=[];
 let _tesoroRuleta=[];
 let _tesoroSubTab='resumen';
-let _tzMap=null, _tzMarker=null, _tzLat=null, _tzLng=null;
+let _tzMap=null, _tzMarker=null, _tzLat=null, _tzLng=null, _tzCirc=null, _tzEditId=null;
+const TZ_RADIOS=[[150,'Chico · 150 m (difícil)'],[300,'Mediano · 300 m'],[600,'Grande · 600 m (fácil)']];
 const TESORO_CAT_ICO={'Ser Infinito':'∞',Propósito:'🔥',Vínculos:'❤️',Cuerpo:'🧘',Emprender:'🚀',Viajes:'✈️',Recibir:'💰',Identidad:'∞',Dinero:'💰',Relaciones:'❤️',Consciencia:'✦'};
 const TESORO_URL_BASE='https://juancruzconsciencia.lat/tesoro.html?id=';
 const TESORO_MAP_DEFAULT=[-22.7469,-41.8817]; // Búzios, Brasil
@@ -11079,6 +11080,7 @@ function _tzInitMapaGeneral(){
       fillColor:encontrado?'#C9A84C':'rgba(201,168,76,.35)',
       fillOpacity:encontrado?0.9:0.4
     }).addTo(_tzMapaGeneral);
+    if(!encontrado)L.circle([d.lat,d.lng],{radius:+d.pista_radio||300,color:'#D9A54A',weight:1,dashArray:'5 5',fillOpacity:.06,interactive:false}).addTo(_tzMapaGeneral);
     const ico=TESORO_CAT_ICO[d.categoria]||'✦';
     m.bindTooltip(encontrado
       ? `${ico} ${_tzEsc(d.premio_ganado||'Encontrado')} — @${_tzEsc(d.ganador_instagram||'?')}`
@@ -11104,7 +11106,8 @@ function _renderTesoroStickersTab(){
     ${!_tesoroRuleta.filter(r=>r.data?.activo!==false).length?`<div style="background:rgba(216,90,48,.1);border:1px solid rgba(216,90,48,.3);border-radius:10px;padding:10px 14px;margin-bottom:18px;font-size:12.5px;color:#E88A6A">⚠️ Todavía no cargaste premios en la <a href="#" onclick="setTesoroSubTab('ruleta');return false" style="color:inherit;text-decoration:underline">🎡 Ruleta de premios</a> — sin eso, nadie va a poder ganar nada al reclamar un sticker.</div>`:''}
 
     <div style="background:var(--card2);border:1px solid var(--border);border-radius:12px;padding:16px;margin-bottom:18px">
-      <div style="font-size:12px;font-weight:700;color:var(--gold);text-transform:uppercase;letter-spacing:.5px;margin-bottom:12px">+ Nuevo sticker</div>
+      ${_tzEditId?`<div style="font-size:12px;font-weight:700;color:var(--gold);text-transform:uppercase;letter-spacing:.5px;margin-bottom:12px">📍 Ubicar sticker ${_tzEsc(_tzEditId)} <button class="btn btn-s btn-sm" style="margin-left:8px" onclick="tzCancelarUbic()">✕ Cancelar</button></div>`:`<div style="font-size:12px;font-weight:700;color:var(--gold);text-transform:uppercase;letter-spacing:.5px;margin-bottom:12px">+ Nuevo sticker</div>`}
+      <div ${_tzEditId?'style="display:none"':''}>
       <div class="fg" style="margin:0 0 10px"><label>Edición / Ciudad</label>
         <input type="text" id="tzEdicion" list="tzEdicionesDL" placeholder="ej: Búzios 2026" value="${_tzEsc(localStorage.getItem('tesoro_ultima_edicion')||'')}">
         <datalist id="tzEdicionesDL">${[...new Set(_tesoroPremios.map(p=>p.data?.edicion).filter(Boolean))].map(e=>`<option value="${_tzEsc(e)}">`).join('')}</datalist>
@@ -11121,8 +11124,9 @@ function _renderTesoroStickersTab(){
       <div class="fg" style="margin:0 0 12px"><label>Pregunta</label>
         <input type="text" id="tzPregunta" placeholder="¿Qué estarías eligiendo si no tuvieras miedo?"></div>
 
+      </div>
       <div class="fg" style="margin:0 0 8px">
-        <label>📍 Ubicación del sticker (tocá el mapa donde lo pegaste)</label>
+        <label>📍 Punto exacto del sticker (tocá el mapa donde lo pegaste)</label>
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
           <span id="tzLocLbl" style="font-size:11.5px;color:var(--muted)">Sin marcar todavía</span>
           <button type="button" class="btn btn-s btn-sm" onclick="tzUsarMiUbicacion()">📍 Usar mi ubicación actual</button>
@@ -11130,7 +11134,10 @@ function _renderTesoroStickersTab(){
         <div id="tzMap" style="height:220px;border-radius:10px;overflow:hidden;border:1px solid var(--border)"></div>
       </div>
 
-      <button class="btn btn-p btn-sm" onclick="crearTesoroPremio()">+ Agregar sticker</button>
+      <div class="fg" style="margin:0 0 12px"><label>⭕ Tamaño del círculo-pista en la página pública</label>
+        <select id="tzRadio" onchange="_tzDibujarCirc()">${TZ_RADIOS.map(([v,t])=>`<option value="${v}" ${v===(_tzEditId?(+(_tesoroPremios.find(x=>x.id===_tzEditId)?.data?.pista_radio)||300):300)?'selected':''}>${t}</option>`).join('')}</select>
+        <div style="font-size:10.5px;color:var(--muted);margin-top:3px">La gente ve un círculo con el sticker adentro, pero corrido del centro: no se puede adivinar el punto exacto.</div></div>
+      ${_tzEditId?`<button class="btn btn-p btn-sm" onclick="tzGuardarUbic()">💾 Guardar ubicación</button>`:`<button class="btn btn-p btn-sm" onclick="crearTesoroPremio()">+ Agregar sticker</button>`}
     </div>
 
     <div style="font-size:12px;font-weight:700;color:var(--gold);text-transform:uppercase;letter-spacing:.5px;margin-bottom:12px">Stickers (${list.length})</div>
@@ -11148,6 +11155,7 @@ function _renderTesoroStickersTab(){
           </div>
         </div>
         <div style="display:flex;gap:6px;flex-shrink:0">
+          ${d.reclamado?'':`<button class="btn btn-s btn-sm" onclick="tzEditarUbic('${p.id}')" title="Marcar o corregir el punto exacto">📍 ${d.lat!=null?'Ubicar':'<b style="color:var(--or)">Sin ubicar</b>'}</button>`}
           <button class="btn btn-s btn-sm" onclick="copiarLinkTesoro('${url}')" title="Copiar link para el QR">🔗 Copiar link</button>
           <button class="btn btn-s btn-sm" onclick="borrarTesoroPremio('${p.id}')" title="Borrar">🗑</button>
         </div>
@@ -11256,6 +11264,31 @@ function _tzInitMap(){
   _tzMap.on('click', e=>{
     _tzSetPunto(e.latlng.lat, e.latlng.lng);
   });
+  _tzCirc=null;
+  if(_tzEditId){const d=_tesoroPremios.find(x=>x.id===_tzEditId)?.data||{};if(d.lat!=null&&d.lng!=null)_tzSetPunto(+d.lat,+d.lng);}
+}
+function _tzDibujarCirc(){
+  if(!_tzMap)return;
+  if(_tzCirc){_tzMap.removeLayer(_tzCirc);_tzCirc=null;}
+  if(_tzLat==null)return;
+  _tzCirc=L.circle([_tzLat,_tzLng],{radius:+(document.getElementById('tzRadio')?.value||300),color:'#D9A54A',weight:2,dashArray:'6 5',fillOpacity:.12}).addTo(_tzMap);
+}
+function tzEditarUbic(id){
+  _tzEditId=id;_tzLat=null;_tzLng=null;
+  const d=_tesoroPremios.find(x=>x.id===id)?.data||{};
+  if(d.lat!=null){_tzLat=+d.lat;_tzLng=+d.lng;}
+  _renderTesoroTab();
+  setTimeout(()=>document.getElementById('tzMap')?.scrollIntoView({behavior:'smooth',block:'center'}),80);
+}
+function tzCancelarUbic(){_tzEditId=null;_tzLat=null;_tzLng=null;_renderTesoroTab();}
+async function tzGuardarUbic(){
+  const id=_tzEditId,p=_tesoroPremios.find(x=>x.id===id);if(!p)return;
+  if(_tzLat==null){toast('⚠️ Tocá el mapa donde pegaste el sticker');return;}
+  const data={...(p.data||{}),lat:_tzLat,lng:_tzLng,pista_radio:+(document.getElementById('tzRadio')?.value||300)};
+  const {error}=await _sb.from('tesoro_premios').update({data}).eq('id',id);
+  if(error){toast('⚠️ Error: '+error.message);return;}
+  p.data=data;_tzEditId=null;_tzLat=null;_tzLng=null;
+  toast('📍 Ubicación guardada: '+id);_renderTesoroTab();
 }
 
 function _tzSetPunto(lat,lng){
@@ -11265,6 +11298,7 @@ function _tzSetPunto(lat,lng){
   _tzMap.setView([lat,lng], Math.max(_tzMap.getZoom(),14));
   const lbl=document.getElementById('tzLocLbl');
   if(lbl)lbl.textContent=`📍 ${lat.toFixed(5)}, ${lng.toFixed(5)}`;
+  _tzDibujarCirc();
 }
 
 function tzUsarMiUbicacion(){
@@ -11287,6 +11321,7 @@ async function crearTesoroPremio(){
   if(!pregunta){toast('⚠️ Completá la pregunta');return;}
   const data={pregunta,categoria,edicion,activo:true,reclamado:false};
   if(_tzLat!=null&&_tzLng!=null){data.lat=_tzLat;data.lng=_tzLng;}
+  data.pista_radio=+(document.getElementById('tzRadio')?.value||300);
   const {error}=await _sb.from('tesoro_premios').insert({id, data});
   if(error){toast('⚠️ Error: '+error.message+(error.message.includes('duplicate')?' (ese código ya existe)':''));return;}
   if(edicion)localStorage.setItem('tesoro_ultima_edicion',edicion);
