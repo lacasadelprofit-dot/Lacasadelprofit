@@ -14962,10 +14962,14 @@ const CCC_AREAS=[['coord','🧭 Coordinación','Organizar los encuentros, los lu
   ['inter','🔄 Intercambio','Compartir saberes, objetos, servicios y tiempo entre personas de la comunidad.'],
   ['accion','⚡ Acción','Llevar las ideas a la práctica: proyectos, voluntariados e iniciativas concretas.']];
 let _cccTab='coord',_cccDraft=null,_cccNueva=false;
+/* Formato por área (pedido 11/12): 'personas' (quiénes están y qué hacen) · 'intercambio' (contribución voluntaria + registro de contribuciones) · 'simple' (objetivo + notas) */
+const _cccFmt=a=>a.f||(a.k==='inter'?'intercambio':a.k==='accion'?'tareas':'personas');
+const CCC_INTER_TXT='Contribución voluntaria. En cada encuentro, lo que se recibe se reparte: 50% para Consciencia en Búzios y 50% para el Facilitador.\n\nPodés contribuir como elijas: sesiones, regalos, clases, dinero, lo que elijas.\n\nPuede ser para el Facilitador o para el grupo. Si es para el grupo, se sortea en los días de Consciencia en Búzios.\n\nTodos podemos dar y recibir.';
+const CCC_TIPOS=['Sesión','Regalo','Clase','Dinero','Otro'];
 function _cccDatos(){
   if(!_cccDraft){const g=JSON.parse(JSON.stringify(_encPriv().ccc||{}));
     if(!Array.isArray(g.areas)||!g.areas.length)g.areas=CCC_AREAS.map(([k,t,ph])=>({k,t,ph}));
-    g.areas.forEach(({k})=>{g[k]=g[k]||{};g[k].objetivo=g[k].objetivo||'';g[k].personas=g[k].personas||[];g[k].notas=g[k].notas||'';});
+    g.areas.forEach(a=>{const k=a.k;g[k]=g[k]||{};g[k].objetivo=g[k].objetivo||(_cccFmt(a)==='intercambio'?CCC_INTER_TXT:'');g[k].personas=g[k].personas||[];g[k].aportes=g[k].aportes||[];g[k].tareas=g[k].tareas||[];g[k].notas=g[k].notas||'';});
     _cccDraft=g;}
   if(!_cccDraft.areas.some(a=>a.k===_cccTab))_cccTab=(_cccDraft.areas[0]||{}).k||'';
   return _cccDraft;
@@ -14976,11 +14980,14 @@ function _cccLeer(){ // pasa lo escrito en pantalla al borrador
   const nom=q('cccNom'),ar=D.areas.find(a=>a.k===_cccTab);
   if(nom&&ar&&nom.value.trim())ar.t=nom.value.trim();
   d.objetivo=q('cccObj').value;d.notas=q('cccNotas').value;
-  d.personas=[...document.querySelectorAll('.ccc-p')].map(r=>({nombre:r.querySelector('.ccc-n').value.trim(),hace:r.querySelector('.ccc-h').value.trim(),contacto:r.querySelector('.ccc-c').value.trim(),desde:r.querySelector('.ccc-d').value}));
+  const f=ar?_cccFmt(ar):'personas';
+  if(f==='personas')d.personas=[...document.querySelectorAll('.ccc-p')].map(r=>({nombre:r.querySelector('.ccc-n').value.trim(),hace:r.querySelector('.ccc-h').value.trim(),contacto:r.querySelector('.ccc-c').value.trim(),desde:r.querySelector('.ccc-d').value}));
+  if(f==='tareas')d.tareas=[...document.querySelectorAll('.ccc-t')].map(r=>({tarea:r.querySelector('.ccc-tt').value.trim(),resp:r.querySelector('.ccc-tr').value.trim(),fecha:r.querySelector('.ccc-tf').value,estado:r.querySelector('.ccc-te').value}));
+  if(f==='intercambio')d.aportes=[...document.querySelectorAll('.ccc-a')].map(r=>({fecha:r.querySelector('.ccc-af').value,quien:r.querySelector('.ccc-aq').value.trim(),tipo:r.querySelector('.ccc-at').value,detalle:r.querySelector('.ccc-ad').value.trim(),para:r.querySelector('.ccc-ap').value,sorteo:r.querySelector('.ccc-as').value.trim()}));
 }
 function _encVistaCCC(){
   const D=_cccDatos(),A=D.areas,ai=A.findIndex(x=>x.k===_cccTab),a=A[ai],d=a?D[a.k]:null;
-  const cnt=k=>(D[k].personas||[]).filter(p=>p.nombre).length;
+  const cnt=k=>{const ar=A.find(x=>x.k===k),f=ar?_cccFmt(ar):'personas';return f==='tareas'?(D[k].tareas||[]).filter(p=>p.tarea&&p.estado!=='hecha').length:f==='intercambio'?(D[k].aportes||[]).filter(p=>p.quien||p.detalle).length:f==='personas'?(D[k].personas||[]).filter(p=>p.nombre).length:0;};
   const tabs=A.map(({k,t})=>`<button class="btn ${k===_cccTab?'btn-p':'btn-s'}" style="font-size:12px;padding:6px 12px" onclick="cccTab('${k}')">${_encE(t)}${cnt(k)?` · ${cnt(k)}`:''}</button>`).join('')
     +(_cccNueva?`<span style="display:inline-flex;gap:6px;align-items:center"><input type="text" id="cccNuevaNom" placeholder="Nombre (podés empezar con un emoji)" style="width:240px" onkeydown="if(event.key==='Enter')cccCrear();if(event.key==='Escape')cccNueva(false)"><button class="btn btn-p" style="font-size:12px;padding:6px 10px" onclick="cccCrear()">Crear</button><button class="btn btn-s" style="font-size:12px;padding:6px 10px" onclick="cccNueva(false)">✕</button></span>`
       :`<button class="btn btn-s" style="font-size:12px;padding:6px 12px;border-style:dashed" onclick="cccNueva(true)">+ Nueva área</button>`);
@@ -14994,17 +15001,44 @@ function _encVistaCCC(){
     <input type="text" class="ccc-c" placeholder="WhatsApp o @instagram" value="${_encE(p.contacto)}">
     <input type="date" class="ccc-d" title="Desde cuándo" value="${_encE(p.desde)}">
     <button class="btn btn-s" style="padding:6px 10px" title="Quitar" onclick="cccQuitar(${i})">✕</button></div>`;
-  const mini='font-size:11px;padding:5px 9px';
-  return cab+`<div style="display:grid;gap:14px">
+  const mini='font-size:11px;padding:5px 9px',F=_cccFmt(a);
+  const opt=(arr,v)=>arr.map(([val,txt])=>`<option value="${val}"${val===v?' selected':''}>${txt}</option>`).join('');
+  const filaA=(p,i)=>`<div class="ccc-a" style="display:grid;grid-template-columns:130px 1.1fr 110px 1.8fr 150px 1.1fr auto;gap:8px;align-items:center;margin-bottom:8px">
+    <input type="date" class="ccc-af" value="${_encE(p.fecha)}">
+    <input type="text" class="ccc-aq" placeholder="Quién contribuye" value="${_encE(p.quien)}">
+    <select class="ccc-at">${opt(CCC_TIPOS.map(t=>[t,t]),p.tipo||'Sesión')}</select>
+    <input type="text" class="ccc-ad" placeholder="Qué (ej.: 1 sesión de Barras, un libro, R$ 50…)" value="${_encE(p.detalle)}">
+    <select class="ccc-ap">${opt([['facilitador','Para el Facilitador'],['grupo','Para el grupo (sorteo)']],p.para||'facilitador')}</select>
+    <input type="text" class="ccc-as" placeholder="Sorteado a (si es para el grupo)" value="${_encE(p.sorteo)}">
+    <button class="btn btn-s" style="padding:6px 10px" title="Quitar" onclick="cccQuitarAporte(${i})">✕</button></div>`;
+  const ap=(d.aportes||[]).filter(p=>p.quien||p.detalle),pend=ap.filter(p=>p.para==='grupo'&&!p.sorteo).length;
+  const hoy=new Date().toISOString().slice(0,10);
+  const filaT=(p,i)=>`<div class="ccc-t" style="display:grid;grid-template-columns:2.4fr 1.2fr 140px 130px auto;gap:8px;align-items:center;margin-bottom:8px;${p.estado==='hecha'?'opacity:.55':''}">
+    <input type="text" class="ccc-tt" placeholder="Qué hay que hacer" value="${_encE(p.tarea)}"${p.estado==='hecha'?' style="text-decoration:line-through"':''}>
+    <input type="text" class="ccc-tr" placeholder="Responsable" value="${_encE(p.resp)}">
+    <input type="date" class="ccc-tf" title="Para cuándo" value="${_encE(p.fecha)}"${p.fecha&&p.fecha<hoy&&p.estado!=='hecha'?' style="border-color:#d9534f;color:#d9534f"':''}>
+    <select class="ccc-te" onchange="_cccLeer();_encRenderConsc()">${opt([['pendiente','⏳ Pendiente'],['curso','🔧 En curso'],['hecha','✅ Hecha']],p.estado||'pendiente')}</select>
+    <button class="btn btn-s" style="padding:6px 10px" title="Quitar" onclick="cccQuitarTarea(${i})">✕</button></div>`;
+  const ts=(d.tareas||[]).filter(p=>p.tarea),tpen=ts.filter(p=>p.estado!=='hecha'),tven=tpen.filter(p=>p.fecha&&p.fecha<hoy).length;
+  const bloque=F==='tareas'?_encCard('Tareas',`<div style="font-size:12px;color:var(--muted);margin-bottom:10px">${tpen.length} por hacer · ${ts.length-tpen.length} hecha${ts.length-tpen.length===1?'':'s'}${tven?` · <b style="color:#d9534f">${tven} vencida${tven===1?'':'s'}</b>`:''}</div>
+      <div class="ccc-cab" style="display:grid;grid-template-columns:2.4fr 1.2fr 140px 130px auto;gap:8px;font-size:11px;color:var(--muted);margin-bottom:6px"><span>Tarea</span><span>Responsable</span><span>Para cuándo</span><span>Estado</span><span></span></div>
+      <div>${(d.tareas.length?d.tareas:[{}]).map(filaT).join('')}</div>
+      <button class="btn btn-s" style="font-size:12px;margin-top:4px" onclick="cccAgregarTarea()">+ Agregar tarea</button>`)
+    :F==='intercambio'?_encCard('Contribuciones',`<div style="font-size:12px;color:var(--muted);margin-bottom:10px">${ap.length} contribución${ap.length===1?'':'es'} · ${ap.filter(p=>p.para==='grupo').length} para el grupo${pend?` · <b style="color:var(--gold,#c9a227)">${pend} por sortear</b>`:''}</div>
+      <div class="ccc-cab" style="display:grid;grid-template-columns:130px 1.1fr 110px 1.8fr 150px 1.1fr auto;gap:8px;font-size:11px;color:var(--muted);margin-bottom:6px"><span>Fecha</span><span>Quién</span><span>Tipo</span><span>Qué</span><span>Para</span><span>Sorteado a</span><span></span></div>
+      <div>${(d.aportes.length?d.aportes:[{}]).map(filaA).join('')}</div>
+      <button class="btn btn-s" style="font-size:12px;margin-top:4px" onclick="cccAgregarAporte()">+ Agregar contribución</button>`)
+    :F==='personas'?_encCard('Quiénes están y qué hacen',`<div class="ccc-cab" style="display:grid;grid-template-columns:1.1fr 2fr 1.2fr 130px auto;gap:8px;font-size:11px;color:var(--muted);margin-bottom:6px"><span>Nombre</span><span>Qué hace</span><span>Contacto</span><span>Desde</span><span></span></div>
+      <div id="cccPers">${(d.personas.length?d.personas:[{}]).map(fila).join('')}</div>
+      <button class="btn btn-s" style="font-size:12px;margin-top:4px" onclick="cccAgregar()">+ Agregar persona</button>`):'';
+  return cab+`<style>@media(max-width:760px){.ccc-t{grid-template-columns:1fr 1fr!important}.ccc-t .ccc-tt{grid-column:1/-1}.ccc-a{grid-template-columns:1fr 1fr!important}.ccc-a .ccc-ad{grid-column:1/-1}}</style><div style="display:grid;gap:14px">
     ${_encCard('Área',`<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
       <input type="text" id="cccNom" value="${_encE(a.t)}" style="flex:1;min-width:200px" title="Nombre del área (se guarda con Guardar)">
       <button class="btn btn-s" style="${mini}" title="Mover a la izquierda" ${ai===0?'disabled':''} onclick="cccMover(-1)">◀</button>
       <button class="btn btn-s" style="${mini}" title="Mover a la derecha" ${ai===A.length-1?'disabled':''} onclick="cccMover(1)">▶</button>
       <button class="btn btn-s" style="${mini}" onclick="cccBorrarArea()">🗑 Quitar área</button></div>`)}
-    ${_encCard('Objetivo',`<div class="fg" style="margin-bottom:0"><textarea id="cccObj" rows="4" placeholder="${_encE(a.ph||'Para qué existe esta área y qué busca lograr.')}">${_encE(d.objetivo)}</textarea></div>`)}
-    ${_encCard('Quiénes están y qué hacen',`<div class="ccc-cab" style="display:grid;grid-template-columns:1.1fr 2fr 1.2fr 130px auto;gap:8px;font-size:11px;color:var(--muted);margin-bottom:6px"><span>Nombre</span><span>Qué hace</span><span>Contacto</span><span>Desde</span><span></span></div>
-      <div id="cccPers">${(d.personas.length?d.personas:[{}]).map(fila).join('')}</div>
-      <button class="btn btn-s" style="font-size:12px;margin-top:4px" onclick="cccAgregar()">+ Agregar persona</button>`)}
+    ${_encCard(F==='intercambio'?'Cómo funciona':'Objetivo',`<div class="fg" style="margin-bottom:0"><textarea id="cccObj" rows="${F==='intercambio'?8:4}" placeholder="${_encE(a.ph||'Para qué existe esta área y qué busca lograr.')}">${_encE(d.objetivo)}</textarea></div>`)}
+    ${bloque}
     ${_encCard('Notas y acuerdos',`<div class="fg" style="margin-bottom:0"><textarea id="cccNotas" rows="4" placeholder="Acuerdos, días de reunión, herramientas que usan, lo que falta…">${_encE(d.notas)}</textarea></div>`)}
   </div>
   <div style="display:flex;justify-content:flex-end;margin-top:14px"><button class="btn btn-p" id="cccGuardarBtn" onclick="guardarCCC()">Guardar</button></div>`;
@@ -15012,6 +15046,10 @@ function _encVistaCCC(){
 function cccTab(k){_cccLeer();_cccTab=k;_cccNueva=false;_encRenderConsc();}
 function cccAgregar(){_cccLeer();_cccDatos()[_cccTab].personas.push({});_encRenderConsc();}
 function cccQuitar(i){_cccLeer();_cccDatos()[_cccTab].personas.splice(i,1);_encRenderConsc();}
+function cccAgregarTarea(){_cccLeer();_cccDatos()[_cccTab].tareas.push({estado:'pendiente'});_encRenderConsc();}
+function cccQuitarTarea(i){_cccLeer();_cccDatos()[_cccTab].tareas.splice(i,1);_encRenderConsc();}
+function cccAgregarAporte(){_cccLeer();_cccDatos()[_cccTab].aportes.push({fecha:new Date().toISOString().slice(0,10)});_encRenderConsc();}
+function cccQuitarAporte(i){_cccLeer();_cccDatos()[_cccTab].aportes.splice(i,1);_encRenderConsc();}
 function cccNueva(on){_cccLeer();_cccNueva=on;_encRenderConsc();if(on)setTimeout(()=>{const i=document.getElementById('cccNuevaNom');if(i)i.focus();},0);}
 function cccCrear(){
   const i=document.getElementById('cccNuevaNom'),t=(i&&i.value||'').trim();
@@ -15028,7 +15066,7 @@ function cccMover(dir){
 }
 function cccBorrarArea(){
   _cccLeer();const D=_cccDatos(),a=D.areas.find(x=>x.k===_cccTab),d=D[_cccTab]||{};
-  const tiene=(d.personas||[]).some(p=>p.nombre||p.hace)||(d.objetivo||'').trim()||(d.notas||'').trim();
+  const tiene=(d.personas||[]).some(p=>p.nombre||p.hace)||(d.aportes||[]).some(p=>p.quien||p.detalle)||(d.tareas||[]).some(p=>p.tarea)||(d.objetivo||'').trim()||(d.notas||'').trim();
   if(tiene&&!confirm('¿Quitar el área “'+a.t+'”? Se borra lo que tiene cargado (al tocar Guardar).'))return;
   D.areas=D.areas.filter(x=>x.k!==_cccTab);delete D[_cccTab];
   _cccTab=(D.areas[0]||{}).k||'';_encRenderConsc();toast('Área quitada · tocá Guardar para confirmar');
@@ -15036,7 +15074,7 @@ function cccBorrarArea(){
 async function guardarCCC(){
   _cccLeer();
   const D=JSON.parse(JSON.stringify(_cccDatos()));
-  D.areas.forEach(({k})=>{D[k].personas=D[k].personas.filter(p=>p.nombre||p.hace||p.contacto);});
+  D.areas.forEach(({k})=>{D[k].personas=D[k].personas.filter(p=>p.nombre||p.hace||p.contacto);D[k].aportes=(D[k].aportes||[]).filter(p=>p.quien||p.detalle||p.sorteo);D[k].tareas=(D[k].tareas||[]).filter(p=>p.tarea||p.resp);});
   D.actualizado=new Date().toISOString();
   const btn=document.getElementById('cccGuardarBtn');if(btn)btn.disabled=true;
   try{await _encGuardarPriv(p=>{p.ccc=D;});_cccDraft=null;toast('✓ Guardado (solo vos lo ves)');_encRenderConsc();}
