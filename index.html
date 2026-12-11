@@ -14642,7 +14642,7 @@ async function _encCargar(){
   return true;
 }
 const ENC_VISTAS={
-  consciencia:[['lista','📋 Encuentros'],['vision','🧭 Visión'],['datos','📊 Datos'],['plan','🗓 Planificación'],['hilo','🧵 Hilo'],['flyers','📄 Flyers'],['caja','💰 Caja']],
+  consciencia:[['lista','📋 Encuentros'],['vision','🧭 Visión'],['ccc','🤝 CCC'],['datos','📊 Datos'],['plan','🗓 Planificación'],['hilo','🧵 Hilo'],['flyers','📄 Flyers'],['caja','💰 Caja']],
   barras:[['lista','📋 Encuentros'],['caja','💰 Caja'],['personas','👥 Personas']]
 };
 function setEncFiltro(f){_encFiltro=f;if(!(ENC_VISTAS[f]||[]).some(([v])=>v===_encVista))_encVista='lista';renderEnc(true);}
@@ -14871,13 +14871,13 @@ const ENC_TAG_CLAVES=[['Cuerpo',/cuerpo|yoga|teatr/],['Movimiento',/movim|mover|
   ['Recibir',/dinero|recib|vasija/],['Servicio',/servi|para dar|tengo para dar/],['Inconsciente',/inconsciente|finjo|no saber/],
   ['Soltar',/dejar ir|soltar/],['Emociones',/miedo|amor|emocion/]].map(([k,re])=>[k==='Respiracion'?'Respiración':k,re]);
 const ENC_VISION_DEF={
-  proposito:'Un espacio para encontrarnos, explorar y crear juntos.\n\nSomos una comunidad abierta de personas que comparten la curiosidad por la vida, las ganas de explorar nuevas posibilidades y la voluntad de crecer en conjunto.\n\nA través de encuentros, preguntas, experiencias, movimiento y naturaleza, creamos oportunidades para conectar con nosotros mismos y con otras personas.\n\nEncuentros abiertos y gratuitos.',
+  proposito:'Un espacio para encontrarnos, explorar y crear en comunidad.\n\nSomos una comunidad abierta de personas que comparten la curiosidad por la vida, las ganas de explorar nuevas posibilidades y la voluntad de crecer en conjunto.\n\nA través de encuentros, preguntas, experiencias, movimiento y naturaleza, creamos oportunidades para conectar con nuestro interior y con otras personas.\n\nEncuentros abiertos y gratuitos.',
   vision:'',
-  compartimos:'Encuentros y conversaciones\nPreguntas y herramientas de consciencia\nExperiencias y talleres\nMeditación y movimiento\nNaturaleza y aventuras\nIniciativas creadas entre todos',
-  principios:'Todos son bienvenidos\nRespeto por las diferencias\nLibertad para ser y participar\nTodos tenemos algo para aportar\nCreamos en conjunto\nComunidad orgánica',
+  compartimos:'Encuentros y conversaciones\nPreguntas y herramientas de consciencia\nExperiencias y talleres\nMeditación y movimiento\nNaturaleza y aventuras\nIniciativas creadas en comunidad',
+  principios:'Hay lugar para cada persona\nRespeto por las diferencias\nLibertad para ser y participar\nCada persona tiene algo para aportar\nCreamos en conjunto\nComunidad orgánica',
   whatsapp:'https://chat.whatsapp.com/EYAg6qOjwq3F9mv6li9QfY',
   instagram:'https://www.instagram.com/conscienciaenbuzios',
-  autonomia:'Puede funcionar sin Juan Cruz: la autonomía está en construcción.\nNo depende de una persona, se construye entre todos.',
+  autonomia:'Puede funcionar sin Juan Cruz: la autonomía está en construcción.\nNo depende de una persona, se construye en comunidad.',
   pasos:''
 };
 let _encHiloTag='',_encEtiquetando=false;
@@ -14933,7 +14933,7 @@ function _encRenderConsc(){
   const el=document.getElementById('encPanelConsc');
   const v=_encVista;
   if(v==='flyers'){el.innerHTML='<div id="cnsFlyers"><div style="color:var(--muted);padding:20px">Cargando…</div></div>';renderConsFlyers();return;}
-  el.innerHTML=v==='caja'?_encVistaCaja(_encFiltro):v==='personas'?_encVistaPersonas():v==='vision'?_encVistaVision():v==='datos'?_encVistaDatos():v==='plan'?_encVistaPlan():(_encEtiquetando?_encVistaEtiquetar():_encVistaHilo());
+  el.innerHTML=v==='caja'?_encVistaCaja(_encFiltro):v==='personas'?_encVistaPersonas():v==='vision'?_encVistaVision():v==='ccc'?_encVistaCCC():v==='datos'?_encVistaDatos():v==='plan'?_encVistaPlan():(_encEtiquetando?_encVistaEtiquetar():_encVistaHilo());
 }
 
 function _encVistaVision(){
@@ -14953,6 +14953,59 @@ function _encVistaVision(){
   <div style="margin-top:14px">${_encCard('Próximos pasos · uno por línea',ta('vPasos',v.pasos,5,'Armar una ronda de facilitadores\nProbar un encuentro en Arraial\n…'))}</div>
   <div style="display:flex;justify-content:flex-end;margin-top:14px"><button class="btn btn-p" id="vGuardarBtn" onclick="guardarEncVision()">Guardar visión</button></div>`;
 }
+/* ── 🤝 CCC: Coordinación, Comunicación y Coworking (pedido 11/12) ──
+   Por área: objetivo, quiénes están y qué hace cada persona, notas. Guardado en el registro privado (com-privado).ccc */
+const CCC_AREAS=[['coord','🧭 Coordinación','Organizar los encuentros, los lugares, las fechas y quién facilita.'],
+  ['comu','📣 Comunicación','Contar lo que hacemos: WhatsApp, Instagram, flyers, fotos y videos.'],
+  ['cowork','💻 Coworking','Espacio para trabajar en compañía y sostener proyectos en conjunto.']];
+let _cccTab='coord',_cccDraft=null;
+function _cccDatos(){
+  if(!_cccDraft){const g=JSON.parse(JSON.stringify(_encPriv().ccc||{}));
+    CCC_AREAS.forEach(([k])=>{g[k]=g[k]||{};g[k].objetivo=g[k].objetivo||'';g[k].personas=g[k].personas||[];g[k].notas=g[k].notas||'';});
+    _cccDraft=g;}
+  return _cccDraft;
+}
+function _cccLeer(){ // pasa lo escrito en pantalla al borrador
+  const d=_cccDatos()[_cccTab],q=id=>document.getElementById(id);
+  if(!q('cccObj'))return;
+  d.objetivo=q('cccObj').value;d.notas=q('cccNotas').value;
+  d.personas=[...document.querySelectorAll('.ccc-p')].map(r=>({nombre:r.querySelector('.ccc-n').value.trim(),hace:r.querySelector('.ccc-h').value.trim(),contacto:r.querySelector('.ccc-c').value.trim(),desde:r.querySelector('.ccc-d').value}));
+}
+function _encVistaCCC(){
+  const D=_cccDatos(),a=CCC_AREAS.find(x=>x[0]===_cccTab),d=D[_cccTab];
+  const cnt=k=>D[k].personas.filter(p=>p.nombre).length;
+  const tabs=CCC_AREAS.map(([k,t])=>`<button class="btn ${k===_cccTab?'btn-p':'btn-s'}" style="font-size:12px;padding:6px 12px" onclick="cccTab('${k}')">${t}${cnt(k)?` · ${cnt(k)}`:''}</button>`).join('');
+  const fila=(p,i)=>`<div class="ccc-p" style="display:grid;grid-template-columns:1.1fr 2fr 1.2fr 130px auto;gap:8px;align-items:center;margin-bottom:8px">
+    <input type="text" class="ccc-n" placeholder="Nombre" value="${_encE(p.nombre)}">
+    <input type="text" class="ccc-h" placeholder="Qué hace (ej.: arma los flyers, abre el espacio los martes…)" value="${_encE(p.hace)}">
+    <input type="text" class="ccc-c" placeholder="WhatsApp o @instagram" value="${_encE(p.contacto)}">
+    <input type="date" class="ccc-d" title="Desde cuándo" value="${_encE(p.desde)}">
+    <button class="btn btn-s" style="padding:6px 10px" title="Quitar" onclick="cccQuitar(${i})">✕</button></div>`;
+  return `<style>@media(max-width:760px){.ccc-p{grid-template-columns:1fr 1fr!important}.ccc-p .ccc-h{grid-column:1/-1;order:-1}.ccc-cab{display:none!important}}</style>
+  <div style="font-size:12px;color:var(--muted);margin-bottom:12px">🔒 Solo para vos: nada de esto aparece en la web. Coordinación, comunicación y coworking: quiénes están, qué hacen y para qué.${D.actualizado?' · Última actualización: '+fd(D.actualizado.slice(0,10)):''}</div>
+  <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px">${tabs}</div>
+  <div style="display:grid;gap:14px">
+    ${_encCard('Objetivo · '+a[1].replace(/^\S+\s/,''),`<div class="fg" style="margin-bottom:0"><textarea id="cccObj" rows="4" placeholder="${_encE(a[2])}">${_encE(d.objetivo)}</textarea></div>`)}
+    ${_encCard('Quiénes están y qué hacen',`<div class="ccc-cab" style="display:grid;grid-template-columns:1.1fr 2fr 1.2fr 130px auto;gap:8px;font-size:11px;color:var(--muted);margin-bottom:6px"><span>Nombre</span><span>Qué hace</span><span>Contacto</span><span>Desde</span><span></span></div>
+      <div id="cccPers">${(d.personas.length?d.personas:[{}]).map(fila).join('')}</div>
+      <button class="btn btn-s" style="font-size:12px;margin-top:4px" onclick="cccAgregar()">+ Agregar persona</button>`)}
+    ${_encCard('Notas y acuerdos',`<div class="fg" style="margin-bottom:0"><textarea id="cccNotas" rows="4" placeholder="Acuerdos, días de reunión, herramientas que usan, lo que falta…">${_encE(d.notas)}</textarea></div>`)}
+  </div>
+  <div style="display:flex;justify-content:flex-end;margin-top:14px"><button class="btn btn-p" id="cccGuardarBtn" onclick="guardarCCC()">Guardar CCC</button></div>`;
+}
+function cccTab(k){_cccLeer();_cccTab=k;_encRenderConsc();}
+function cccAgregar(){_cccLeer();_cccDatos()[_cccTab].personas.push({});_encRenderConsc();}
+function cccQuitar(i){_cccLeer();_cccDatos()[_cccTab].personas.splice(i,1);_encRenderConsc();}
+async function guardarCCC(){
+  _cccLeer();
+  const D=JSON.parse(JSON.stringify(_cccDatos()));
+  CCC_AREAS.forEach(([k])=>{D[k].personas=D[k].personas.filter(p=>p.nombre||p.hace||p.contacto);});
+  D.actualizado=new Date().toISOString();
+  const btn=document.getElementById('cccGuardarBtn');btn.disabled=true;
+  try{await _encGuardarPriv(p=>{p.ccc=D;});_cccDraft=null;toast('✓ CCC guardado (solo vos lo ves)');_encRenderConsc();}
+  catch(e){btn.disabled=false;toast('⚠️ '+(e.message||e),'err');}
+}
+
 async function guardarEncVision(){
   const g=k=>document.getElementById(k).value.trim();
   const v={proposito:g('vProp'),vision:g('vVision'),compartimos:g('vComp'),principios:g('vPrin'),whatsapp:g('vWa'),instagram:g('vIg'),autonomia:g('vAut'),pasos:g('vPasos'),actualizado:new Date().toISOString()};
@@ -17773,7 +17826,7 @@ const FJM_CONSC={id:'cnm',nota:'la línea punteada vuelve atrás: cada encuentro
     {t:'2 · Qué abre el QR',s:'al escanear',c:'#5B9BD5',n:[['web','🌐 Página de Consciencia','cada lugar con su código (CB-01…) · se cuenta el escaneo'],['bar','💬 Botón fijo de WhatsApp','se ve apenas abre']]},
     {t:'3 · Qué hace la persona',s:'para sumarse',c:'#D4863A',n:[['une','🙋 Se suma al grupo de WhatsApp','se cuenta el toque'],['sig','📸 Sigue el Instagram','se cuenta el toque'],['va','📅 Viene a un encuentro','abierto y gratuito']]},
     {t:'4 · Lo que hago yo',s:'el trabajo manual',c:'#C9A84C',n:[['bien','🎉 Dar la bienvenida','en el grupo, el mismo día'],['avi','📣 Avisar el próximo encuentro','grupo + Instagram','cnsPlan'],['rep','📌 Pegar en lugares nuevos','sumar puntos al mapa','cnsFly'],['carg','📝 Cargar participantes','después del encuentro','cnsLista']]},
-    {t:'5 · Resultado',s:'lo que buscamos',c:'#3DAA6A',n:[['crece','🌿 La comunidad crece','más gente en el grupo'],['mas','🤝 Encuentros con más gente','participaciones','cnsLista'],['auto','✨ Nuevos facilitadores','se construye entre todos']]}
+    {t:'5 · Resultado',s:'lo que buscamos',c:'#3DAA6A',n:[['crece','🌿 La comunidad crece','más gente en el grupo'],['mas','🤝 Encuentros con más gente','participaciones','cnsLista'],['auto','✨ Nuevas personas facilitando','se construye en comunidad']]}
   ],
   links:[['lug','web'],['red','sig'],['web','bar'],
     ['bar','une'],['web','sig'],['sig','une'],['une','va'],
@@ -17821,6 +17874,7 @@ const _impDestNom=q=>q.dest==='p1'?_impP().q1:q.dest==='p2'?_impP().q2:(IMP_DEST
 // lista de QR de la pieza (las piezas viejas tenían 1 o 2 QR fijos: se convierten solas)
 function _impQrs(D){if(Array.isArray(D.qrs))return D.qrs;const a=[{id:'q1',dest:'p1',lado:'frente',x:D.x,y:D.y}];if(D.dos)a.push({id:'q2',dest:'p2',lado:'frente',x:D.x2,y:D.y2});return a;}
 const _impDis=()=>({..._impP().dis0,...(_imp.d.diseno||{})});
+const _impConDorsoPref=()=>{try{return localStorage.getItem('imp_dorso_'+_imp.k)==='1';}catch(e){return false;}};
 const _impTieneDorso=D=>!!D.dorso||_impQrs(D).some(q=>q.lado==='dorso');
 function impQ(i,k,v,guardar){const D=_impDis(),qrs=JSON.parse(JSON.stringify(_impQrs(D)));if(!qrs[i])return;qrs[i][k]=v;_imp.d.diseno={...D,qrs};if(guardar)_impGuardar();else _impPrevia();}
 async function impQNuevo(){const D=_impDis(),qrs=[..._impQrs(D),{id:'q'+Date.now().toString(36),dest:'url',lado:'frente',x:50,y:50,titulo:'',url:''}];_imp.d.diseno={...D,qrs};await _impGuardar('➕ QR agregado');}
@@ -17979,6 +18033,7 @@ function _impImprimirHtml(ST,ciu){
           <select id="impSerie" onchange="try{localStorage.setItem('imp_serie_'+_imp.k,this.value)}catch(e){};document.getElementById('impProx').textContent=_impSigCod(this.value);_impPrevia()">${IMP_CIUDADES.map(([k,t])=>`<option value="${k}" ${ciu===k?'selected':''}>${t}</option>`).join('')}</select>
           <input id="impN" type="number" min="1" max="60" value="2" style="width:64px" title="Cuántos">
           <button class="btn btn-p" onclick="impImprimir()">🖨️ Generar PDF</button>
+          ${_impTieneDorso(D)?`<label style="font-size:12px;display:flex;gap:5px;align-items:center" title="Tildalo solo cuando vayas a imprimir doble faz"><input type="checkbox" id="impConDorso" ${_impConDorsoPref()?'checked':''} onchange="try{localStorage.setItem('imp_dorso_'+_imp.k,this.checked?'1':'0')}catch(e){}"> Con dorso (doble faz)</label>`:''}
         </div>
         <div style="font-size:11.5px;color:var(--muted);margin-top:4px">Próximo código: <b id="impProx">${_impSigCod(ciu)}</b></div>
         <div style="display:flex;gap:8px;align-items:center;margin-top:8px;flex-wrap:wrap">
@@ -17989,7 +18044,7 @@ function _impImprimirHtml(ST,ciu){
           <b>Dorso</b> (opcional, para imprimir de los dos lados):
           ${D.dorso?`<img src="${E(D.dorso)}" style="width:40px;height:56px;object-fit:cover;border-radius:3px;vertical-align:middle;margin:0 6px;border:1px solid var(--border)"> <a href="#" onclick="event.preventDefault();impQuitarDorso()" style="color:var(--or)">✕ quitar</a>`:''}
           <label class="btn btn-s btn-sm" style="margin-left:6px">📤 ${D.dorso?'Cambiar':'Subir'} dorso<input type="file" accept="image/png,image/jpeg" style="display:none" onchange="impSubirDiseno(this.files[0],true)"></label>
-          ${_impTieneDorso(D)?'<div style="color:var(--muted);margin-top:4px">El PDF sale intercalado: frente, dorso, frente, dorso… Imprimí <b>doble faz</b> (girar por el borde largo).'+(D.dorso?'':' Sin diseño de dorso, se arma una hoja prolija con los QR del dorso.')+'</div>':''}
+          ${_impTieneDorso(D)?'<div style="color:var(--muted);margin-top:4px">Si tildás «Con dorso» al generar, el PDF sale intercalado (frente, dorso, frente…) para imprimir <b>doble faz</b> (girar por el borde largo). Sin tildar, sale solo el frente.'+(D.dorso?'':' Sin diseño de dorso, se arma una hoja prolija con los QR del dorso.')+'</div>':''}
           <div style="margin-top:6px">Papel: ${['A4','A5'].map(x=>`<label style="margin-right:10px"><input type="radio" name="impPapel" ${(D.papel||'A4')===x?'checked':''} onchange="${set('papel',`'${x}'`)};_impGuardar()"> ${x}</label>`).join('')}<span style="color:var(--muted)">(la orientación sale sola según el diseño)</span></div>
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">
@@ -18191,7 +18246,7 @@ async function impImprimir(codigos,puntuales){
       if(!doc)doc=new JsPDF({orientation:o,unit:'mm',format:papel,compress:true});else doc.addPage(papel,o);
       const r=cv.height/cv.width;let wmm=pw,h=pw*r;if(h>ph){h=ph;wmm=ph/r;}
       doc.addImage(cv.toDataURL('image/jpeg',.9),'JPEG',(pw-wmm)/2,(ph-h)/2,wmm,h,undefined,'FAST');};
-    const conDorso=_impTieneDorso(_impDis());
+    const conDorso=_impTieneDorso(_impDis())&&(document.getElementById('impConDorso')?document.getElementById('impConDorso').checked:_impConDorsoPref());
     for(let i=0;i<lista.length;i++){pagina(await _impComponer(lista[i]));if(conDorso)pagina(await _impComponer(lista[i],undefined,'dorso'));}
     const blob=doc.output('blob'),nombre=_imp.k+'_'+lista[0]+(lista.length>1?'_a_'+lista[lista.length-1]:'')+'_'+hoy+'.pdf';
     const path='flyers/pdf/'+Date.now()+'_'+nombre.replace(/[^A-Za-z0-9._-]/g,'');
