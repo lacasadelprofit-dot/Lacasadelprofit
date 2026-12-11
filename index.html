@@ -14953,57 +14953,94 @@ function _encVistaVision(){
   <div style="margin-top:14px">${_encCard('Próximos pasos · uno por línea',ta('vPasos',v.pasos,5,'Armar una ronda de facilitadores\nProbar un encuentro en Arraial\n…'))}</div>
   <div style="display:flex;justify-content:flex-end;margin-top:14px"><button class="btn btn-p" id="vGuardarBtn" onclick="guardarEncVision()">Guardar visión</button></div>`;
 }
-/* ── 🤝 CCC: Coordinación, Comunicación y Coworking (pedido 11/12) ──
-   Por área: objetivo, quiénes están y qué hace cada persona, notas. Guardado en el registro privado (com-privado).ccc */
+/* ── 🤝 CCC: áreas de la comunidad (pedido 11/12) ──
+   Áreas editables desde el admin (agregar, renombrar, mover, quitar). Por área: objetivo, quiénes están y qué hacen, notas.
+   Guardado en el registro privado (com-privado).ccc = {areas:[{k,t,ph}], <k>:{objetivo,personas,notas}, actualizado} */
 const CCC_AREAS=[['coord','🧭 Coordinación','Organizar los encuentros, los lugares, las fechas y quién facilita.'],
   ['comu','📣 Comunicación','Contar lo que hacemos: WhatsApp, Instagram, flyers, fotos y videos.'],
-  ['cowork','💻 Coworking','Espacio para trabajar en compañía y sostener proyectos en conjunto.']];
-let _cccTab='coord',_cccDraft=null;
+  ['cowork','💻 Coworking','Espacio para trabajar en compañía y sostener proyectos en conjunto.'],
+  ['inter','🔄 Intercambio','Compartir saberes, objetos, servicios y tiempo entre personas de la comunidad.'],
+  ['accion','⚡ Acción','Llevar las ideas a la práctica: proyectos, voluntariados e iniciativas concretas.']];
+let _cccTab='coord',_cccDraft=null,_cccNueva=false;
 function _cccDatos(){
   if(!_cccDraft){const g=JSON.parse(JSON.stringify(_encPriv().ccc||{}));
-    CCC_AREAS.forEach(([k])=>{g[k]=g[k]||{};g[k].objetivo=g[k].objetivo||'';g[k].personas=g[k].personas||[];g[k].notas=g[k].notas||'';});
+    if(!Array.isArray(g.areas)||!g.areas.length)g.areas=CCC_AREAS.map(([k,t,ph])=>({k,t,ph}));
+    g.areas.forEach(({k})=>{g[k]=g[k]||{};g[k].objetivo=g[k].objetivo||'';g[k].personas=g[k].personas||[];g[k].notas=g[k].notas||'';});
     _cccDraft=g;}
+  if(!_cccDraft.areas.some(a=>a.k===_cccTab))_cccTab=(_cccDraft.areas[0]||{}).k||'';
   return _cccDraft;
 }
 function _cccLeer(){ // pasa lo escrito en pantalla al borrador
-  const d=_cccDatos()[_cccTab],q=id=>document.getElementById(id);
-  if(!q('cccObj'))return;
+  const D=_cccDatos(),d=D[_cccTab],q=id=>document.getElementById(id);
+  if(!d||!q('cccObj'))return;
+  const nom=q('cccNom'),ar=D.areas.find(a=>a.k===_cccTab);
+  if(nom&&ar&&nom.value.trim())ar.t=nom.value.trim();
   d.objetivo=q('cccObj').value;d.notas=q('cccNotas').value;
   d.personas=[...document.querySelectorAll('.ccc-p')].map(r=>({nombre:r.querySelector('.ccc-n').value.trim(),hace:r.querySelector('.ccc-h').value.trim(),contacto:r.querySelector('.ccc-c').value.trim(),desde:r.querySelector('.ccc-d').value}));
 }
 function _encVistaCCC(){
-  const D=_cccDatos(),a=CCC_AREAS.find(x=>x[0]===_cccTab),d=D[_cccTab];
-  const cnt=k=>D[k].personas.filter(p=>p.nombre).length;
-  const tabs=CCC_AREAS.map(([k,t])=>`<button class="btn ${k===_cccTab?'btn-p':'btn-s'}" style="font-size:12px;padding:6px 12px" onclick="cccTab('${k}')">${t}${cnt(k)?` · ${cnt(k)}`:''}</button>`).join('');
+  const D=_cccDatos(),A=D.areas,ai=A.findIndex(x=>x.k===_cccTab),a=A[ai],d=a?D[a.k]:null;
+  const cnt=k=>(D[k].personas||[]).filter(p=>p.nombre).length;
+  const tabs=A.map(({k,t})=>`<button class="btn ${k===_cccTab?'btn-p':'btn-s'}" style="font-size:12px;padding:6px 12px" onclick="cccTab('${k}')">${_encE(t)}${cnt(k)?` · ${cnt(k)}`:''}</button>`).join('')
+    +(_cccNueva?`<span style="display:inline-flex;gap:6px;align-items:center"><input type="text" id="cccNuevaNom" placeholder="Nombre (podés empezar con un emoji)" style="width:240px" onkeydown="if(event.key==='Enter')cccCrear();if(event.key==='Escape')cccNueva(false)"><button class="btn btn-p" style="font-size:12px;padding:6px 10px" onclick="cccCrear()">Crear</button><button class="btn btn-s" style="font-size:12px;padding:6px 10px" onclick="cccNueva(false)">✕</button></span>`
+      :`<button class="btn btn-s" style="font-size:12px;padding:6px 12px;border-style:dashed" onclick="cccNueva(true)">+ Nueva área</button>`);
+  const cab=`<style>@media(max-width:760px){.ccc-p{grid-template-columns:1fr 1fr!important}.ccc-p .ccc-h{grid-column:1/-1;order:-1}.ccc-cab{display:none!important}}</style>
+  <div style="font-size:12px;color:var(--muted);margin-bottom:12px">🔒 Solo para vos: nada de esto aparece en la web. Las áreas de la comunidad: quiénes están, qué hacen y para qué.${D.actualizado?' · Última actualización: '+fd(D.actualizado.slice(0,10)):''}</div>
+  <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px">${tabs}</div>`;
+  if(!a)return cab+'<div style="color:var(--muted);padding:20px">No hay áreas. Creá una con “+ Nueva área”.</div>';
   const fila=(p,i)=>`<div class="ccc-p" style="display:grid;grid-template-columns:1.1fr 2fr 1.2fr 130px auto;gap:8px;align-items:center;margin-bottom:8px">
     <input type="text" class="ccc-n" placeholder="Nombre" value="${_encE(p.nombre)}">
     <input type="text" class="ccc-h" placeholder="Qué hace (ej.: arma los flyers, abre el espacio los martes…)" value="${_encE(p.hace)}">
     <input type="text" class="ccc-c" placeholder="WhatsApp o @instagram" value="${_encE(p.contacto)}">
     <input type="date" class="ccc-d" title="Desde cuándo" value="${_encE(p.desde)}">
     <button class="btn btn-s" style="padding:6px 10px" title="Quitar" onclick="cccQuitar(${i})">✕</button></div>`;
-  return `<style>@media(max-width:760px){.ccc-p{grid-template-columns:1fr 1fr!important}.ccc-p .ccc-h{grid-column:1/-1;order:-1}.ccc-cab{display:none!important}}</style>
-  <div style="font-size:12px;color:var(--muted);margin-bottom:12px">🔒 Solo para vos: nada de esto aparece en la web. Coordinación, comunicación y coworking: quiénes están, qué hacen y para qué.${D.actualizado?' · Última actualización: '+fd(D.actualizado.slice(0,10)):''}</div>
-  <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px">${tabs}</div>
-  <div style="display:grid;gap:14px">
-    ${_encCard('Objetivo · '+a[1].replace(/^\S+\s/,''),`<div class="fg" style="margin-bottom:0"><textarea id="cccObj" rows="4" placeholder="${_encE(a[2])}">${_encE(d.objetivo)}</textarea></div>`)}
+  const mini='font-size:11px;padding:5px 9px';
+  return cab+`<div style="display:grid;gap:14px">
+    ${_encCard('Área',`<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+      <input type="text" id="cccNom" value="${_encE(a.t)}" style="flex:1;min-width:200px" title="Nombre del área (se guarda con Guardar)">
+      <button class="btn btn-s" style="${mini}" title="Mover a la izquierda" ${ai===0?'disabled':''} onclick="cccMover(-1)">◀</button>
+      <button class="btn btn-s" style="${mini}" title="Mover a la derecha" ${ai===A.length-1?'disabled':''} onclick="cccMover(1)">▶</button>
+      <button class="btn btn-s" style="${mini}" onclick="cccBorrarArea()">🗑 Quitar área</button></div>`)}
+    ${_encCard('Objetivo',`<div class="fg" style="margin-bottom:0"><textarea id="cccObj" rows="4" placeholder="${_encE(a.ph||'Para qué existe esta área y qué busca lograr.')}">${_encE(d.objetivo)}</textarea></div>`)}
     ${_encCard('Quiénes están y qué hacen',`<div class="ccc-cab" style="display:grid;grid-template-columns:1.1fr 2fr 1.2fr 130px auto;gap:8px;font-size:11px;color:var(--muted);margin-bottom:6px"><span>Nombre</span><span>Qué hace</span><span>Contacto</span><span>Desde</span><span></span></div>
       <div id="cccPers">${(d.personas.length?d.personas:[{}]).map(fila).join('')}</div>
       <button class="btn btn-s" style="font-size:12px;margin-top:4px" onclick="cccAgregar()">+ Agregar persona</button>`)}
     ${_encCard('Notas y acuerdos',`<div class="fg" style="margin-bottom:0"><textarea id="cccNotas" rows="4" placeholder="Acuerdos, días de reunión, herramientas que usan, lo que falta…">${_encE(d.notas)}</textarea></div>`)}
   </div>
-  <div style="display:flex;justify-content:flex-end;margin-top:14px"><button class="btn btn-p" id="cccGuardarBtn" onclick="guardarCCC()">Guardar CCC</button></div>`;
+  <div style="display:flex;justify-content:flex-end;margin-top:14px"><button class="btn btn-p" id="cccGuardarBtn" onclick="guardarCCC()">Guardar</button></div>`;
 }
-function cccTab(k){_cccLeer();_cccTab=k;_encRenderConsc();}
+function cccTab(k){_cccLeer();_cccTab=k;_cccNueva=false;_encRenderConsc();}
 function cccAgregar(){_cccLeer();_cccDatos()[_cccTab].personas.push({});_encRenderConsc();}
 function cccQuitar(i){_cccLeer();_cccDatos()[_cccTab].personas.splice(i,1);_encRenderConsc();}
+function cccNueva(on){_cccLeer();_cccNueva=on;_encRenderConsc();if(on)setTimeout(()=>{const i=document.getElementById('cccNuevaNom');if(i)i.focus();},0);}
+function cccCrear(){
+  const i=document.getElementById('cccNuevaNom'),t=(i&&i.value||'').trim();
+  if(!t){toast('Escribí el nombre del área','err');return;}
+  const D=_cccDatos();
+  if(D.areas.some(a=>a.t.toLowerCase()===t.toLowerCase())){toast('Ya hay un área con ese nombre','err');return;}
+  const k='a'+Date.now().toString(36);
+  D.areas.push({k,t,ph:''});D[k]={objetivo:'',personas:[],notas:''};
+  _cccNueva=false;_cccTab=k;_encRenderConsc();toast('Área creada · tocá Guardar para que quede');
+}
+function cccMover(dir){
+  _cccLeer();const A=_cccDatos().areas,i=A.findIndex(a=>a.k===_cccTab),j=i+dir;
+  if(i<0||j<0||j>=A.length)return;[A[i],A[j]]=[A[j],A[i]];_encRenderConsc();
+}
+function cccBorrarArea(){
+  _cccLeer();const D=_cccDatos(),a=D.areas.find(x=>x.k===_cccTab),d=D[_cccTab]||{};
+  const tiene=(d.personas||[]).some(p=>p.nombre||p.hace)||(d.objetivo||'').trim()||(d.notas||'').trim();
+  if(tiene&&!confirm('¿Quitar el área “'+a.t+'”? Se borra lo que tiene cargado (al tocar Guardar).'))return;
+  D.areas=D.areas.filter(x=>x.k!==_cccTab);delete D[_cccTab];
+  _cccTab=(D.areas[0]||{}).k||'';_encRenderConsc();toast('Área quitada · tocá Guardar para confirmar');
+}
 async function guardarCCC(){
   _cccLeer();
   const D=JSON.parse(JSON.stringify(_cccDatos()));
-  CCC_AREAS.forEach(([k])=>{D[k].personas=D[k].personas.filter(p=>p.nombre||p.hace||p.contacto);});
+  D.areas.forEach(({k})=>{D[k].personas=D[k].personas.filter(p=>p.nombre||p.hace||p.contacto);});
   D.actualizado=new Date().toISOString();
-  const btn=document.getElementById('cccGuardarBtn');btn.disabled=true;
-  try{await _encGuardarPriv(p=>{p.ccc=D;});_cccDraft=null;toast('✓ CCC guardado (solo vos lo ves)');_encRenderConsc();}
-  catch(e){btn.disabled=false;toast('⚠️ '+(e.message||e),'err');}
+  const btn=document.getElementById('cccGuardarBtn');if(btn)btn.disabled=true;
+  try{await _encGuardarPriv(p=>{p.ccc=D;});_cccDraft=null;toast('✓ Guardado (solo vos lo ves)');_encRenderConsc();}
+  catch(e){if(btn)btn.disabled=false;toast('⚠️ '+(e.message||e),'err');}
 }
 
 async function guardarEncVision(){
