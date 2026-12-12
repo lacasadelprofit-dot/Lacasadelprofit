@@ -14964,7 +14964,8 @@ const CCC_AREAS=[['coord','🧭 Coordinación','Organizar los encuentros, los lu
 let _cccTab='coord',_cccDraft=null,_cccNueva=false;
 /* Formato por área (pedido 11/12): 'personas' (quiénes están y qué hacen) · 'intercambio' (contribución voluntaria + registro de contribuciones) · 'simple' (objetivo + notas) */
 const _cccFmt=a=>a.f||(a.k==='inter'?'intercambio':a.k==='accion'?'tareas':'personas');
-const CCC_INTER_TXT='Contribución voluntaria. En cada encuentro, lo que se recibe se reparte: 50% para Consciencia en Búzios y 50% para el Facilitador.\n\nPodés contribuir como elijas: sesiones, regalos, clases, dinero, lo que elijas.\n\nPuede ser para el Facilitador o para el grupo. Si es para el grupo, se sortea en los días de Consciencia en Búzios.\n\nTodos podemos dar y recibir.';
+const CCC_INTER_TXT='Contribución voluntaria. Podés contribuir como elijas: sesiones, regalos, clases, dinero, lo que elijas.\n\nTodo lo que sea dinero se divide 50 / 50: 50% para Consciencia en Búzios y 50% para el Facilitador.\n\nLo demás (sesiones, regalos, clases…) puede ser para el Facilitador o para el grupo. Si es para el grupo, se sortea en los días de Consciencia en Búzios.\n\nTodos podemos dar y recibir.';
+const _cccMonto=p=>{const n=parseFloat(String(p.detalle||'').replace(/[^\d,.-]/g,'').replace(/\.(?=\d{3}(\D|$))/g,'').replace(',','.'));return isNaN(n)?0:n;};
 const CCC_TIPOS=['Sesión','Regalo','Clase','Dinero','Otro'];
 function _cccDatos(){
   if(!_cccDraft){const g=JSON.parse(JSON.stringify(_encPriv().ccc||{}));
@@ -14983,7 +14984,7 @@ function _cccLeer(){ // pasa lo escrito en pantalla al borrador
   const f=ar?_cccFmt(ar):'personas';
   if(f==='personas')d.personas=[...document.querySelectorAll('.ccc-p')].map(r=>({nombre:r.querySelector('.ccc-n').value.trim(),hace:r.querySelector('.ccc-h').value.trim(),contacto:r.querySelector('.ccc-c').value.trim(),desde:r.querySelector('.ccc-d').value}));
   if(f==='tareas')d.tareas=[...document.querySelectorAll('.ccc-t')].map(r=>({tarea:r.querySelector('.ccc-tt').value.trim(),resp:r.querySelector('.ccc-tr').value.trim(),fecha:r.querySelector('.ccc-tf').value,estado:r.querySelector('.ccc-te').value}));
-  if(f==='intercambio')d.aportes=[...document.querySelectorAll('.ccc-a')].map(r=>({fecha:r.querySelector('.ccc-af').value,quien:r.querySelector('.ccc-aq').value.trim(),tipo:r.querySelector('.ccc-at').value,detalle:r.querySelector('.ccc-ad').value.trim(),para:r.querySelector('.ccc-ap').value,sorteo:r.querySelector('.ccc-as').value.trim()}));
+  if(f==='intercambio')d.aportes=[...document.querySelectorAll('.ccc-a')].map(r=>({fecha:r.querySelector('.ccc-af').value,quien:r.querySelector('.ccc-aq').value.trim(),tipo:r.querySelector('.ccc-at').value,detalle:r.querySelector('.ccc-ad').value.trim(),para:r.querySelector('.ccc-at').value==='Dinero'?'5050':r.querySelector('.ccc-ap').value,sorteo:r.querySelector('.ccc-at').value==='Dinero'?'':r.querySelector('.ccc-as').value.trim()}));
 }
 function _encVistaCCC(){
   const D=_cccDatos(),A=D.areas,ai=A.findIndex(x=>x.k===_cccTab),a=A[ai],d=a?D[a.k]:null;
@@ -15006,12 +15007,15 @@ function _encVistaCCC(){
   const filaA=(p,i)=>`<div class="ccc-a" style="display:grid;grid-template-columns:130px 1.1fr 110px 1.8fr 150px 1.1fr auto;gap:8px;align-items:center;margin-bottom:8px">
     <input type="date" class="ccc-af" value="${_encE(p.fecha)}">
     <input type="text" class="ccc-aq" placeholder="Quién contribuye" value="${_encE(p.quien)}">
-    <select class="ccc-at">${opt(CCC_TIPOS.map(t=>[t,t]),p.tipo||'Sesión')}</select>
-    <input type="text" class="ccc-ad" placeholder="Qué (ej.: 1 sesión de Barras, un libro, R$ 50…)" value="${_encE(p.detalle)}">
-    <select class="ccc-ap">${opt([['facilitador','Para el Facilitador'],['grupo','Para el grupo (sorteo)']],p.para||'facilitador')}</select>
-    <input type="text" class="ccc-as" placeholder="Sorteado a (si es para el grupo)" value="${_encE(p.sorteo)}">
+    <select class="ccc-at" onchange="_cccLeer();_encRenderConsc()">${opt(CCC_TIPOS.map(t=>[t,t]),p.tipo||'Sesión')}</select>
+    ${p.tipo==='Dinero'?`<input type="text" inputmode="decimal" class="ccc-ad" placeholder="Monto en R$ (ej.: 100)" value="${_encE(p.detalle)}">
+    <select class="ccc-ap" disabled title="El dinero siempre se divide 50 / 50"><option value="5050">50% Consciencia · 50% Facilitador</option></select>
+    <input type="text" class="ccc-as" disabled placeholder="—" value="${_encE(_cccMonto(p)?'R$ '+(_cccMonto(p)/2).toLocaleString('es-AR')+' c/u':'')}">`
+    :`<input type="text" class="ccc-ad" placeholder="Qué (ej.: 1 sesión de Barras, un libro…)" value="${_encE(p.detalle)}">
+    <select class="ccc-ap">${opt([['facilitador','Para el Facilitador'],['grupo','Para el grupo (sorteo)']],p.para==='grupo'?'grupo':'facilitador')}</select>
+    <input type="text" class="ccc-as" placeholder="Sorteado a (si es para el grupo)" value="${_encE(p.sorteo)}">`}
     <button class="btn btn-s" style="padding:6px 10px" title="Quitar" onclick="cccQuitarAporte(${i})">✕</button></div>`;
-  const ap=(d.aportes||[]).filter(p=>p.quien||p.detalle),pend=ap.filter(p=>p.para==='grupo'&&!p.sorteo).length;
+  const ap=(d.aportes||[]).filter(p=>p.quien||p.detalle),pend=ap.filter(p=>p.tipo!=='Dinero'&&p.para==='grupo'&&!p.sorteo).length,din=ap.filter(p=>p.tipo==='Dinero').reduce((t,p)=>t+_cccMonto(p),0),rs=n=>'R$ '+n.toLocaleString('es-AR',{maximumFractionDigits:2});
   const hoy=new Date().toISOString().slice(0,10);
   const filaT=(p,i)=>`<div class="ccc-t" style="display:grid;grid-template-columns:2.4fr 1.2fr 140px 130px auto;gap:8px;align-items:center;margin-bottom:8px;${p.estado==='hecha'?'opacity:.55':''}">
     <input type="text" class="ccc-tt" placeholder="Qué hay que hacer" value="${_encE(p.tarea)}"${p.estado==='hecha'?' style="text-decoration:line-through"':''}>
@@ -15024,7 +15028,7 @@ function _encVistaCCC(){
       <div class="ccc-cab" style="display:grid;grid-template-columns:2.4fr 1.2fr 140px 130px auto;gap:8px;font-size:11px;color:var(--muted);margin-bottom:6px"><span>Tarea</span><span>Responsable</span><span>Para cuándo</span><span>Estado</span><span></span></div>
       <div>${(d.tareas.length?d.tareas:[{}]).map(filaT).join('')}</div>
       <button class="btn btn-s" style="font-size:12px;margin-top:4px" onclick="cccAgregarTarea()">+ Agregar tarea</button>`)
-    :F==='intercambio'?_encCard('Contribuciones',`<div style="font-size:12px;color:var(--muted);margin-bottom:10px">${ap.length} contribución${ap.length===1?'':'es'} · ${ap.filter(p=>p.para==='grupo').length} para el grupo${pend?` · <b style="color:var(--gold,#c9a227)">${pend} por sortear</b>`:''}</div>
+    :F==='intercambio'?_encCard('Contribuciones',`<div style="font-size:12px;color:var(--muted);margin-bottom:10px">${ap.length} contribución${ap.length===1?'':'es'} · ${ap.filter(p=>p.tipo!=='Dinero'&&p.para==='grupo').length} para el grupo${din?` · 💰 Dinero ${rs(din)} → <b>${rs(din/2)}</b> Consciencia en Búzios · <b>${rs(din/2)}</b> Facilitador`:''}${pend?` · <b style="color:var(--gold,#c9a227)">${pend} por sortear</b>`:''}</div>
       <div class="ccc-cab" style="display:grid;grid-template-columns:130px 1.1fr 110px 1.8fr 150px 1.1fr auto;gap:8px;font-size:11px;color:var(--muted);margin-bottom:6px"><span>Fecha</span><span>Quién</span><span>Tipo</span><span>Qué</span><span>Para</span><span>Sorteado a</span><span></span></div>
       <div>${(d.aportes.length?d.aportes:[{}]).map(filaA).join('')}</div>
       <button class="btn btn-s" style="font-size:12px;margin-top:4px" onclick="cccAgregarAporte()">+ Agregar contribución</button>`)
