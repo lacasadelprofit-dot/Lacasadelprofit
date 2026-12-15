@@ -1,3 +1,6 @@
+// Endpoint público que devuelve estadísticas agregadas para vision.html
+// Usa la service key del servidor para leer sessions y seres
+
 const https = require('https');
 
 const SUPABASE_URL = process.env.SUPABASE_URL || 'https://vffmnyjjawvvctcqzkvj.supabase.co';
@@ -23,6 +26,7 @@ function supaFetch(table, select) {
       res.on('end', () => {
         try {
           const parsed = JSON.parse(raw);
+          // Supabase returns an object with 'message' when there's an auth/API error
           if (!Array.isArray(parsed) && parsed.message) {
             reject(new Error(`Supabase error on "${table}": ${parsed.message} (hint: ${parsed.hint||'none'})`));
           } else {
@@ -46,6 +50,7 @@ module.exports = async function handler(req, res) {
 
   if (req.method === 'OPTIONS') { res.status(200).end(); return; }
 
+  // Validate env vars early
   if (!SUPABASE_SERVICE_KEY) {
     return res.status(500).json({
       ok: false,
@@ -54,17 +59,34 @@ module.exports = async function handler(req, res) {
   }
 
   try {
-    const [sesRows, serRows] = await Promise.all([
+    const [sesRows, serRows, encRows] = await Promise.all([
       supaFetch('sessions', 'data'),
-      supaFetch('seres', 'data')
+      supaFetch('seres', 'data'),
+      supaFetch('encuentros', 'id,data').catch(() => [])
     ]);
 
+    // Each row is { data: { ...session fields... } }  — unwrap
     const sessions = sesRows.map(r => (r && typeof r === 'object' ? (r.data || r) : null)).filter(Boolean);
     const seres    = serRows.map(r => (r && typeof r === 'object' ? (r.data || r) : null)).filter(Boolean);
 
+    // Completed sessions — valor 'Completado' (C mayúscula); sin estado = Completado por defecto
     const compSes = sessions.filter(s => (s.estado || 'Completado') === 'Completado');
 
-    const sorted = [...compSes].sort((a, b) => {
+    // Sort by fecha to detect milestone dates
+    // Sesiones hechas en los encuentros de Barras por otros facilitadores (botón 🤲 del admin):
+    // fila 'bi-'+encuentro, tipo barras_parejas. Suman al millón (decisión del usuario 15/12/2026).
+    // Mismo cálculo que el admin: max(total, parejas) menos las ya cargadas en Sesiones. Solo el número, sin nombres.
+    const encIds = new Set(encRows.map(r => r && r.id));
+    const extraSes = [];
+    encRows.forEach(r => {
+      const d = (r && r.data) || {};
+      if (d.tipo !== 'barras_parejas' || !encIds.has(d.enc)) return;
+      const tot = Math.max(+d.total || 0, Array.isArray(d.pares) ? d.pares.length : 0);
+      const n = Math.min(500, Math.max(0, tot - (+d.cargadas || 0)));
+      for (let i = 0; i < n; i++) extraSes.push({ fecha: d.fecha || null });
+    });
+
+    const sorted = [...compSes, ...extraSes].sort((a, b) => {
       const da = a.fecha ? new Date(a.fecha) : 0;
       const db = b.fecha ? new Date(b.fecha) : 0;
       return da - db;
@@ -77,10 +99,12 @@ module.exports = async function handler(req, res) {
     });
 
     const stats = {
-      totalSesiones: compSes.length,
+      totalSesiones: compSes.length + extraSes.length,
+      sesionesEncuentros: extraSes.length,
       totalSeres:    seres.filter(s => !s.prospecto).length,
       primeraVez:    compSes.filter(s => s.primeraVez).length,
       milestoneDates,
+      // debug info (no secrets exposed)
       _meta: {
         rawSessions: sesRows.length,
         rawSeres:    serRows.length,
