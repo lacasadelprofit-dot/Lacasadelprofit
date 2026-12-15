@@ -16693,8 +16693,10 @@ async function _estCalcAuto(){ // siempre relee la base (antes quedaba el primer
   const hoy=new Date().toLocaleDateString('sv-SE');
   const ses=(typeof sessions!=='undefined'?sessions:[]).filter(s=>s.fecha&&s.fecha>='2026-06-24'&&s.fecha<=hoy&&(s.estado||'Completado')==='Completado'&&s.facilitador===FAC_ADMIN).length;
   let sesOtros=(typeof sessions!=='undefined'?sessions:[]).filter(s=>s.fecha>='2026-06-24'&&s.fecha<=hoy&&(s.estado||'Completado')==='Completado').length-ses,enEnc=0;
+  const esOnline=x=>String(x?.modalidad||'').toLowerCase()==='online';
+  let online=(typeof sessions!=='undefined'?sessions:[]).filter(s=>s.fecha>='2026-06-24'&&s.fecha<=hoy&&(s.estado||'Completado')==='Completado'&&esOnline(s)).length;
   let sesBase=ses;try{const {data,error}=await _sb.from('sessions').select('data').gte('data->>fecha','2026-06-24').lte('data->>fecha',hoy);
-    if(!error&&data){const C=data.filter(x=>(x.data?.estado||'Completado')==='Completado');sesBase=C.filter(x=>x.data?.facilitador===FAC_ADMIN).length;sesOtros=C.length-sesBase;}}catch(e){}
+    if(!error&&data){const C=data.filter(x=>(x.data?.estado||'Completado')==='Completado');sesBase=C.filter(x=>x.data?.facilitador===FAC_ADMIN).length;sesOtros=C.length-sesBase;online=C.filter(x=>esOnline(x.data)).length;}}catch(e){}
   let barras=0,consc=0,nB=0,nC=0,nPares=0,okEnc=true;
   try{const {data,error}=await _sb.from('encuentros').select('id,data');if(error)okEnc=false;
     const idsE=new Set((data||[]).map(r=>r.id));
@@ -16714,7 +16716,7 @@ async function _estCalcAuto(){ // siempre relee la base (antes quedaba el primer
   const pedidas=(typeof sessions!=='undefined'?sessions:[]).filter(s=>s.resenaPedida&&s.resenaPedida>='2026-06-24').length;
   const d=new Date();_estMetasHora=String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0')+(okEnc&&okCla?'':' · ⚠️ parte no se pudo leer');
   // si algo no se pudo leer va null: se mantiene el número anterior en vez de mostrar 0
-  _estMetasAuto={sesOtros,enEnc,sesiones:sesBase,intercambios:okEnc?barras:null,consciencia:okEnc?consc:null,aliados,nB,nC,nPares,pedidas,clases_g:okCla?cg:null,clases_p:okCla?cp:null,alumnos:okCla?alumnos:null};
+  _estMetasAuto={sesOtros,enEnc,online,sesiones:sesBase,intercambios:okEnc?barras:null,consciencia:okEnc?consc:null,aliados,nB,nC,nPares,pedidas,clases_g:okCla?cg:null,clases_p:okCla?cp:null,alumnos:okCla?alumnos:null};
   return _estMetasAuto;
 }
 const _estE=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -16793,11 +16795,11 @@ async function renderMktEstrategia(){
 document.addEventListener('visibilitychange',()=>{const v=document.getElementById('estVision');if(!document.hidden&&!_estEditando&&_estSub==='vision'&&v&&v.offsetParent&&v.innerHTML)renderMktEstrategia();});
 /* total de sesiones: las que di + las que generé uniendo personas (pedido 14/12) */
 function _estTotalSes(a){
-  const gen=a.sesOtros+a.enEnc,tot=a.sesiones+gen,pc=tot?a.sesiones/tot*100:0,n=x=>x.toLocaleString('es-AR');
+  const gen=a.sesOtros+a.enEnc,tot=a.sesiones+gen,onl=+a.online||0,totBr=tot-onl,pc=tot?a.sesiones/tot*100:0,n=x=>x.toLocaleString('es-AR');
   const col=(ico,l,v,s,c)=>`<div style="flex:1;min-width:150px"><div style="font-size:11.5px;font-weight:700;color:var(--muted)">${ico} ${l}</div><div style="font-size:30px;font-weight:800;line-height:1.2;color:${c}">${n(v)}</div><div style="font-size:11px;color:var(--muted)">${s}</div></div>`;
   return `<div id="estTotalSes" style="background:var(--card2);border:1px solid var(--gold);border-radius:12px;padding:14px 16px;margin-bottom:12px">
     <div style="display:flex;gap:16px;flex-wrap:wrap;align-items:flex-start">
-      ${col('🌍','Sesiones en total en Brasil',tot,'desde el 24/6, cuando llegué · todas suman al millón','var(--gl)')}
+      ${col('🌍','Sesiones en total en Brasil',totBr,`presenciales desde el 24/6, cuando llegué${onl?` · sin ${n(onl)} online (esas suman al millón igual)`:''}`,'var(--gl)')}
       ${col('✨','Las que di yo',a.sesiones,'de la pestaña Sesiones','var(--text)')}
       ${col('🤝','Las que generé uniendo personas',gen,`${n(a.sesOtros)} de otros facilitadores en Sesiones · ${n(a.enEnc)} en encuentros de Barras`,'var(--green)')}
     </div>
@@ -16882,14 +16884,18 @@ function fbgCopiar(t){navigator.clipboard.writeText(t).then(()=>toast('✓ Link 
 async function _fbgCargar(){
   if(_fbg)return _fbg;
   try{const {data}=await _sb.from('configuracion').select('data').eq('id',FBG_ID).maybeSingle();
-    const d=data?.data||{};_fbg={grupos:d.grupos||[],comentarios:d.comentarios||[],llegadas:d.llegadas||[],metaDia:d.metaDia||10};}
-  catch(e){_fbg={grupos:[],comentarios:[],llegadas:[],metaDia:10};}
+    const d=data?.data||{};_fbg={grupos:d.grupos||[],comentarios:d.comentarios||[],llegadas:d.llegadas||[],tareas:d.tareas||[],metaDia:d.metaDia||10};
+    _fbgBase=JSON.parse(JSON.stringify(_fbg));
+    // primera vez que existe el panel de tareas (el campo no estaba): se cargan los pendientes del 15/12; se guardan con el próximo guardado
+    if(data&&!('tareas' in d))_fbg.tareas=FBG_TAR_INI.map(x=>({...x}));
+    return _fbg;}
+  catch(e){_fbg={grupos:[],comentarios:[],llegadas:[],tareas:[],metaDia:10};}
   _fbgBase=JSON.parse(JSON.stringify(_fbg));return _fbg;
 }
 async function _fbgGuardar(msg){
   let out=_fbg;
   try{const {data}=await _sb.from('configuracion').select('data').eq('id',FBG_ID).maybeSingle();
-    const r=data?.data;if(r)out={grupos:mezclarLista(_fbgBase.grupos,_fbg.grupos,r.grupos||[]),comentarios:mezclarLista(_fbgBase.comentarios,_fbg.comentarios,r.comentarios||[]),llegadas:mezclarLista(_fbgBase.llegadas,_fbg.llegadas,r.llegadas||[]),metaDia:_fbg.metaDia};}catch(e){}
+    const r=data?.data;if(r)out={grupos:mezclarLista(_fbgBase.grupos,_fbg.grupos,r.grupos||[]),comentarios:mezclarLista(_fbgBase.comentarios,_fbg.comentarios,r.comentarios||[]),llegadas:mezclarLista(_fbgBase.llegadas,_fbg.llegadas,r.llegadas||[]),tareas:mezclarLista(_fbgBase.tareas||[],_fbg.tareas||[],r.tareas||[]),metaDia:_fbg.metaDia};}catch(e){}
   const {error}=await _sb.from('configuracion').upsert({id:FBG_ID,data:{...out,actualizado:new Date().toISOString()},updated_at:new Date().toISOString()});
   if(error){toast('⚠️ No se pudo guardar: '+error.message,'err');return false;}
   _fbg=out;_fbgBase=JSON.parse(JSON.stringify(out));if(msg)toast(msg);renderFbGrupos();return true;
@@ -16959,7 +16965,7 @@ async function renderFbGrupos(){
       return `<div style="font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.4px;margin-bottom:4px">Mi red de grupos</div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px">${card(G.length,'👥 grupos cargados','#5B9BD5')}${card(U.length,'✓ grupos en los que estoy','#3DAA6A')}${card(totMiem?fmtN(totMiem):'—','🧑‍🤝‍🧑 personas en todos los grupos','#E07B5A')}${card(mU?fmtN(mU):'—','🧑‍🤝‍🧑 personas en los que estoy','#C9A84C')}</div>
       <div style="font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.4px;margin-bottom:4px">Actividad del período</div>`;})()}
-    ${hoyBox}${_fbgSeguir()}${revBox}${(()=>{const rp=_fbgRepetidos();
+    ${_fbgTareas()}${hoyBox}${_fbgSeguir()}${revBox}${(()=>{const rp=_fbgRepetidos();
       const av=_fbgAviso?`<div class="card" style="padding:10px 14px;margin-bottom:10px;border:1px solid #5B9BD5;font-size:12.5px">${_fbgAviso} <button class="btn btn-s btn-sm" style="padding:0 7px;margin-left:6px" onclick="_fbgAviso='';renderFbGrupos()">✕</button></div>`:'';
       return av+(rp.length?`<div class="card" style="padding:10px 14px;margin-bottom:10px;border:1px solid #D4863A"><div style="font-weight:600;font-size:13px;margin-bottom:4px">⚠️ ${rp.length} grupo${rp.length===1?'':'s'} repetido${rp.length===1?'':'s'} (mismo link o mismo nombre)</div>${rp.map(a=>`<div style="font-size:12px;padding:2px 0">${a.map(g=>`<b>${E(g.nombre)}</b> <span style="color:var(--muted)">(${_fbg.comentarios.filter(c=>c.g===g.id).length} publ.)</span> <button class="btn btn-s btn-sm" style="padding:0 6px" title="Editar o borrar" onclick="fbgGrupoEditar('${g.id}')">✏️</button>`).join(' = ')}</div>`).join('')}<div style="font-size:11px;color:var(--muted);margin-top:4px">Borrá el que tenga menos publicaciones (✏️ → 🗑 Borrar grupo).</div></div>`:'');})()}
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">
@@ -17006,6 +17012,48 @@ async function renderFbGrupos(){
     </div>
     <div id="fbgLlegForm"></div>`;
 }
+/* 📌 MIS TAREAS de Grupos FB (pedido 15/12): lo que tiene que hacer Juan Cruz (comentar, aceptar reglas, responder preguntas de ingreso)
+   y la información importante. La rutina diaria de Claude las va sumando; él las tilda. _fbg.tareas:[{id,f,tipo,t,link,hecha}] (hecha = fecha). */
+const FBG_TAR={comentar:{i:'💬',l:'Comentar / responder'},reglas:{i:'📜',l:'Reglas o preguntas de un grupo'},info:{i:'ℹ️',l:'Información importante'},otro:{i:'✅',l:'Otra tarea'}};
+const FBG_TAR_INI=[
+  {id:'ft_ini1',f:'2026-12-15',tipo:'comentar',t:'Contestarles a Mariano Marcelo Mena, Dalmi Viveros y Rubert Fernandes (están en 🙋 Personas para seguir)',link:''},
+  {id:'ft_ini2',f:'2026-12-15',tipo:'reglas',t:'Aceptar las reglas del grupo Búzios Eventos e Turismo (la publicación de Consciencia espera eso)',link:'https://www.facebook.com/groups/buzioseventos'},
+  {id:'ft_ini3',f:'2026-12-15',tipo:'reglas',t:'Aceptar las reglas del grupo Amigos do Reiki',link:''},
+  {id:'ft_ini4',f:'2026-12-15',tipo:'reglas',t:'Responder las preguntas de ingreso de Argentinos En Brasil',link:''},
+  {id:'ft_ini5',f:'2026-12-15',tipo:'info',t:'9 publicaciones del 15/12 están en revisión. Cuando las aprueben, Claude les completa las fotos (mínimo 2, con vos) y el link de la comunidad en las de Barras.',link:''}];
+let _fbgTarAb=false,_fbgTarHechas=false;
+function _fbgTareas(){
+  const E=_escTW,T=_fbg.tareas||[],pend=T.filter(x=>!x.hecha).sort((a,b)=>(a.tipo==='info')-(b.tipo==='info')||a.f.localeCompare(b.f)),hechas=T.filter(x=>x.hecha).sort((a,b)=>b.hecha.localeCompare(a.hecha));
+  const dd=f=>f.split('-').reverse().slice(0,2).join('/');
+  const fila=x=>{const t=FBG_TAR[x.tipo]||FBG_TAR.otro,info=x.tipo==='info';
+    return `<div style="display:flex;gap:8px;align-items:flex-start;font-size:12.5px;padding:6px 0;border-top:1px solid var(--border)">
+      <input type="checkbox" ${x.hecha?'checked':''} onchange="fbgTarHecha('${x.id}',this.checked)" title="${info?'Leído':'Hecha'}" style="width:auto;margin-top:3px">
+      <div style="flex:1;${x.hecha?'opacity:.55;text-decoration:line-through':''}">${t.i} ${E(x.t)}
+        <div style="font-size:11px;color:var(--muted)">${t.l} · ${dd(x.f)}${x.hecha?' · '+(info?'leído':'hecha')+' '+dd(x.hecha):''}</div></div>
+      ${x.link?`<a href="${E(x.link)}" target="_blank" rel="noopener" class="btn btn-s btn-sm" style="padding:1px 8px;text-decoration:none">🔗 Abrir</a>`:''}
+      <button class="btn btn-s btn-sm" style="padding:1px 6px" title="Borrar" onclick="fbgTarBorrar('${x.id}')">🗑</button></div>`;};
+  const nAcc=pend.filter(x=>x.tipo!=='info').length;
+  return `<div class="card" style="padding:12px 14px;margin-bottom:12px;border:1px solid ${nAcc?'#C9A84C':'#3DAA6A'}">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:4px">
+      <b style="font-size:13.5px">📌 Mis tareas${nAcc?` · <span style="color:#C9A84C">${nAcc} para hacer</span>`:' · <span style="color:#3DAA6A">todo al día ✓</span>'}</b>
+      <span style="display:flex;gap:4px"><button class="btn btn-s btn-sm" onclick="_fbgTarAb=!_fbgTarAb;renderFbGrupos()">${_fbgTarAb?'✕ Cerrar':'+ Tarea'}</button>
+      ${hechas.length?`<button class="btn btn-s btn-sm" onclick="_fbgTarHechas=!_fbgTarHechas;renderFbGrupos()">${_fbgTarHechas?'Ocultar hechas':'Ver hechas ('+hechas.length+')'}</button>`:''}</span></div>
+    ${_fbgTarAb?`<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;padding:8px 0">
+      <select id="fbgTarTipo" style="height:30px;font-size:12px">${Object.entries(FBG_TAR).map(([k,v])=>`<option value="${k}">${v.i} ${v.l}</option>`).join('')}</select>
+      <input id="fbgTarTxt" placeholder="Qué hay que hacer o qué tenés que saber" style="flex:1;min-width:200px;height:30px;font-size:12.5px">
+      <input id="fbgTarLink" placeholder="Link (opcional)" style="width:180px;height:30px;font-size:12px">
+      <button class="btn btn-p btn-sm" onclick="fbgTarGuardar()">Guardar</button></div>`:''}
+    ${pend.map(fila).join('')||'<div style="font-size:12px;color:var(--muted);padding:4px 0">No hay nada pendiente.</div>'}
+    ${_fbgTarHechas?hechas.slice(0,30).map(fila).join(''):''}</div>`;
+}
+function fbgTarGuardar(){
+  const t=(document.getElementById('fbgTarTxt')?.value||'').trim();if(!t){toast('Escribí la tarea','err');return;}
+  _fbg.tareas=_fbg.tareas||[];
+  _fbg.tareas.push({id:_fbgId('ft'),f:_fbgHoy(),tipo:document.getElementById('fbgTarTipo').value,t:t.slice(0,400),link:(document.getElementById('fbgTarLink').value||'').trim().slice(0,500)});
+  _fbgTarAb=false;_fbgGuardar('📌 Tarea anotada');
+}
+function fbgTarHecha(id,on){const x=(_fbg.tareas||[]).find(y=>y.id===id);if(!x)return;x.hecha=on?_fbgHoy():'';_fbgGuardar(on?'✓ Listo':'↺ Vuelve a pendientes');}
+function fbgTarBorrar(id){if(!confirm('¿Borrar esta tarea?'))return;_fbg.tareas=(_fbg.tareas||[]).filter(x=>x.id!==id);_fbgGuardar('🗑 Tarea borrada');}
 /* 🙋 Seguimiento de personas que comentaron (pedido 14/12). Usa _fbg.llegadas con campos extra: perfil, hace (a qué se dedica / qué dijo), seg (estado), segF (último contacto), pub (link de la publicación). */
 const FBG_SEG={contestar:{l:'Falta contestar',i:'🔴',c:'#C0392B'},contestado:{l:'Contesté, espero',i:'🟡',c:'#C9A84C'},grupo:{l:'Está en WhatsApp',i:'🟢',c:'#3DAA6A'},vino:{l:'Vino / hizo sesión',i:'⭐',c:'#9B82D4'},cerrar:{l:'No seguir',i:'⚪',c:'#888'}};
 let _fbgSegF='activos',_fbgSegAb=false;
@@ -17692,18 +17740,25 @@ async function _qrDibujar(canvas,texto,px,margen=4,color='#1B1712'){
    turnos de los últimos 120 días vinculados al aliado (data.aliado = código de su landing, data.trae aliado,
    data.espacio, o espacio de la clase) y % de comisión de Agenda → 💸 Comisiones (cfg_comisiones). */
 const _ACT_TASAS={ses_trae:20,ses_esp:20,cla_trae:10,cla_esp:10};
-const _ACT_PRECIO={barras:['R$',300],proceso_cuerpos:['R$',400],clase_barras:['USD',330]};
-const _ACT_PRECIO_ANTES={barras:['R$',200],proceso_cuerpos:['R$',300]},_ACT_PRECIO_DESDE='2026-12-15'; // reservas hechas antes del aumento
+/* precio vigente el día de la reserva: historial de Agenda → 💲 Precios (cfg_precios_web.historial) */
+const _ACT_HIST_DEF=[{desde:'',barras:200,proceso:300,mes:700,clase:330},{desde:'2026-12-15',barras:300,proceso:400,mes:1000,clase:330}];
+function _actHist(d){const h=new Map(_ACT_HIST_DEF.map(x=>[x.desde,x]));(Array.isArray(d?.historial)?d.historial:[]).forEach(x=>{if(x&&typeof x.desde==='string')h.set(x.desde,x);});return [...h.values()].sort((a,b)=>a.desde.localeCompare(b.desde));}
+function _actPrecio(t,hist){
+  const f=(t.created_at||'').slice(0,10)||new Date().toISOString().slice(0,10);let h=hist[0];hist.forEach(x=>{if((x.desde||'')<=f)h=x;});
+  const d=t.data||{};if(d.pack==='mes_energetico')return ['R$',+h.mes||0];
+  return {barras:['R$',+h.barras||0],proceso_cuerpos:['R$',+h.proceso||0],clase_barras:['USD',+h.clase||330]}[t.servicio]||['R$',0];
+}
 let _aliActDatos=null;
 async function _aliActCargar(){
   const desde=new Date(Date.now()-120*864e5).toISOString().slice(0,10),desde30=new Date(Date.now()-30*864e5).toISOString();
-  const [t,c,cf,ev]=await Promise.all([
+  const [t,c,cf,ev,pw]=await Promise.all([
     _sb.from('turnos').select('id,created_at,fecha,hora,servicio,estado,data').gte('fecha',desde).neq('estado','cancelado').neq('servicio','bloqueo'),
     _sb.from('clase_fechas').select('id,data'),
     _sb.from('configuracion').select('data').eq('id','cfg_comisiones').maybeSingle(),
-    _sb.from('regalo_eventos').select('data,created_at').filter('data->>pagina','eq','aliado').gte('created_at',desde30).limit(10000)
+    _sb.from('regalo_eventos').select('data,created_at').filter('data->>pagina','eq','aliado').gte('created_at',desde30).limit(10000),
+    _sb.from('configuracion').select('data').eq('id','cfg_precios_web').maybeSingle()
   ]);
-  _aliActDatos={turnos:t.data||[],clases:c.data||[],tasas:{..._ACT_TASAS,...(cf.data?.data?.tasas||{})},eventos:ev.data||[],cargado:Date.now()};
+  _aliActDatos={turnos:t.data||[],clases:c.data||[],tasas:{..._ACT_TASAS,...(cf.data?.data?.tasas||{})},eventos:ev.data||[],hist:_actHist(pw.data?.data),cargado:Date.now()};
 }
 function _aliActCalc(a){
   const D=_aliActDatos,slug=a.landing?.slug||'',hoy=new Date().toISOString().slice(0,10),mes=hoy.slice(0,7);
@@ -17717,7 +17772,7 @@ function _aliActCalc(a){
     const esp=espObj?.id===a.id;
     if(!trae&&!esp)return;
     const hecho=t.estado==='realizado'||((t.estado==='confirmado'||t.estado==='inscripto')&&t.fecha<=hoy);
-    const [m,base]=d.precio!=null&&d.precio!==''?[d.moneda||(clase?'USD':'R$'),+d.precio]:(d.pack==='mes_energetico'?['R$',t.created_at&&t.created_at.slice(0,10)<_ACT_PRECIO_DESDE?700:1000]:((t.created_at&&t.created_at.slice(0,10)<_ACT_PRECIO_DESDE&&_ACT_PRECIO_ANTES[t.servicio])||_ACT_PRECIO[t.servicio]||['R$',0]));
+    const [m,base]=d.precio!=null&&d.precio!==''?[d.moneda||(clase?'USD':'R$'),+d.precio]:_actPrecio(t,D.hist||_ACT_HIST_DEF);
     if(trae){r.res++;if((t.fecha||'').slice(0,7)===mes)r.resMes++;if(hecho)r.hechas++;
       const v=base*(+(clase?D.tasas.cla_trae:D.tasas.ses_trae)||0)/100;if(hecho)sum(d.com_pag_trae?r.pagado:r.pend,m,v);}
     if(esp){r.esp++;const v=base*(+(clase?D.tasas.cla_esp:D.tasas.ses_esp)||0)/100;if(hecho)sum(d.com_pag_esp?r.pagado:r.pend,m,v);}

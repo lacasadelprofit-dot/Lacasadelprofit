@@ -93,6 +93,7 @@ body.embed header{margin-bottom:12px;justify-content:flex-end;}
     <button class="tab" data-tab="historial" onclick="setTab('historial')">Historial</button>
     <button class="tab" data-tab="comisiones" onclick="setTab('comisiones')">💸 Comisiones</button>
     <button class="tab" data-tab="horarios" onclick="setTab('horarios')">⏰ Horarios</button>
+    <button class="tab" data-tab="precios" onclick="setTab('precios')">💲 Precios</button>
   </div>
 
   <div id="tab-proximos">
@@ -147,6 +148,7 @@ body.embed header{margin-bottom:12px;justify-content:flex-end;}
   <div id="tab-historial" style="display:none"></div>
   <div id="tab-comisiones" style="display:none"></div>
   <div id="tab-horarios" style="display:none"></div>
+  <div id="tab-precios" style="display:none"></div>
 </div>
 
 <div id="toast"></div>
@@ -170,7 +172,7 @@ let HORAS=[...HORAS_DEF],DIAS=[...DIAS_DEF],ANTICIP=2,_hEdit=null;
 const DIAS_N=['Dom','Lun','Mar','Mié','Jue','Vie','Sáb'];
 const ordenH=a=>[...new Set(a)].sort();
 const SERV={barras:'🌀 Barras de Access',proceso_cuerpos:'🌿 Proceso de Cuerpos',clase_barras:'📚 Clase de Barras',bloqueo:'⛔ Bloqueado'};
-const SENIA={barras:'R$ 150 / USD 35 / $45.000 ARS',proceso_cuerpos:'R$ 200 / USD 45 / $60.000 ARS'};
+let SENIA={barras:'R$ 150 / USD 35 / $45.000 ARS',proceso_cuerpos:'R$ 200 / USD 45 / $60.000 ARS'};
 let turnos=[], clases=[], _tab='proximos', _editClase=null, _editTurno=null;
 
 /* ── COMISIONES ──
@@ -184,17 +186,38 @@ let turnos=[], clases=[], _tab='proximos', _editClase=null, _editTurno=null;
 const TASAS_DEF={ses_trae:20,ses_esp:20,cla_trae:10,cla_esp:10,ven_ses:20,ven_cla:10,per_ses:10,per_cla:10};
 const PER_META=5; // recomendaciones para ganar 1 sesión de regalo
 const ICOQ={aliado:'🏨',vendedor:'🧑‍💼',persona:'🙋'},LBLQ={aliado:'Aliado',vendedor:'Vendedor',persona:'Recomienda'},PFX={aliado:'a:',vendedor:'v:',persona:'p:'};
-const PRECIO={barras:{m:'R$',v:300},proceso_cuerpos:{m:'R$',v:400},clase_barras:{m:'USD',v:330}};
-const PRECIO_ANTES={barras:200,proceso_cuerpos:300},PRECIO_DESDE='2026-12-15'; // reservas hechas antes del aumento valen el precio viejo
+/* ── PRECIOS: se editan en 💲 Precios (configuracion 'cfg_precios_web'; la web los lee con precios_web(), SQL 69).
+   Cada reserva vale el precio vigente el día que se hizo (historial), así un cambio no toca comisiones viejas. */
+const PRECIOS_DEF={barras:300,proceso:400,mes:1000,clase:330,senia_barras:[150,35,45000],senia_proceso:[200,45,60000]};
+const PRECIO_HIST_DEF=[{desde:'',barras:200,proceso:300,mes:700,clase:330},{desde:'2026-12-15',barras:300,proceso:400,mes:1000,clase:330}];
+let PRECIOS={...PRECIOS_DEF},PRECIO_HIST=[...PRECIO_HIST_DEF];
+function precioVig(fecha){ // fecha AAAA-MM-DD (o vacío = hoy)
+  const f=fecha||hoyBR();let r=PRECIO_HIST[0];
+  PRECIO_HIST.forEach(h=>{if((h.desde||'')<=f)r=h;});return r;
+}
+function aplicarPrecios(d){
+  d=d||{};const n=v=>Number.isFinite(+v)&&+v>0?+v:null;
+  PRECIOS={...PRECIOS_DEF};
+  ['barras','proceso','mes','clase'].forEach(k=>{if(n(d[k])!=null)PRECIOS[k]=+d[k];});
+  ['senia_barras','senia_proceso'].forEach(k=>{PRECIOS[k]=PRECIOS_DEF[k].map((b,i)=>n((d[k]||[])[i])??b);});
+  const h=new Map(PRECIO_HIST_DEF.map(x=>[x.desde,x]));
+  (Array.isArray(d.historial)?d.historial:[]).forEach(x=>{if(x&&typeof x.desde==='string')h.set(x.desde,x);});
+  PRECIO_HIST=[...h.values()].sort((a,b)=>a.desde.localeCompare(b.desde));
+  const sS=a=>'R$ '+a[0].toLocaleString('es-AR')+' / USD '+a[1]+' / $'+a[2].toLocaleString('de-DE')+' ARS';
+  SENIA={barras:sS(PRECIOS.senia_barras),proceso_cuerpos:sS(PRECIOS.senia_proceso)};
+}
 const WEB='https://www.juancruzconsciencia.lat/';
 let aliados=[], vendedores=[], personas=[], _perTurnos=null, tasas={...TASAS_DEF}, _comMes=null, _comTurnos=null, _editVend=null;
 const fmtM=(m,v)=>m+' '+(Math.round(v*100)/100).toLocaleString('es-AR');
 function precioDe(t){
   const d=t.data||{};
   if(d.precio!=null&&d.precio!=='')return {m:d.moneda||(t.servicio==='clase_barras'?'USD':'R$'),v:+d.precio||0};
-  if(d.pack==='mes_energetico')return {m:'R$',v:t.created_at&&t.created_at.slice(0,10)<PRECIO_DESDE?700:1000};
-  if(PRECIO_ANTES[t.servicio]&&t.created_at&&t.created_at.slice(0,10)<PRECIO_DESDE)return {m:'R$',v:PRECIO_ANTES[t.servicio]};
-  return PRECIO[t.servicio]||{m:'R$',v:0};
+  const h=precioVig(t.created_at?t.created_at.slice(0,10):'');
+  if(d.pack==='mes_energetico')return {m:'R$',v:+h.mes||0};
+  if(t.servicio==='barras')return {m:'R$',v:+h.barras||0};
+  if(t.servicio==='proceso_cuerpos')return {m:'R$',v:+h.proceso||0};
+  if(t.servicio==='clase_barras')return {m:'USD',v:+h.clase||330};
+  return {m:'R$',v:0};
 }
 function traeDe(t){
   const d=t.data||{};
@@ -275,11 +298,11 @@ async function cargar(){
   const [t,c,cfg]=await Promise.all([
     _sb.from('turnos').select('*').gte('fecha',desde).order('fecha').order('hora'),
     _sb.from('clase_fechas').select('*').order('fecha'),
-    _sb.from('configuracion').select('id,data').in('id',['cfg_aliados_ruta','cfg_vendedores','cfg_comisiones','cfg_recomendadores','cfg_agenda'])
+    _sb.from('configuracion').select('id,data').in('id',['cfg_aliados_ruta','cfg_vendedores','cfg_comisiones','cfg_recomendadores','cfg_agenda','cfg_precios_web'])
   ]);
   const cf=id=>(cfg.data||[]).find(r=>r.id===id)?.data||{};
   aliados=cf('cfg_aliados_ruta').lugares||[];vendedores=cf('cfg_vendedores').lista||[];personas=cf('cfg_recomendadores').lista||[];_perTurnos=null;tasas={...TASAS_DEF,...(cf('cfg_comisiones').tasas||{})};
-  _comTurnos=null;
+  _comTurnos=null;aplicarPrecios(cf('cfg_precios_web'));
   {const ag=cf('cfg_agenda');HORAS=Array.isArray(ag.horas)&&ag.horas.length?ordenH(ag.horas):[...HORAS_DEF];DIAS=Array.isArray(ag.dias)&&ag.dias.length?ag.dias.map(Number):[...DIAS_DEF];ANTICIP=Number.isFinite(+ag.anticipacion)&&ag.anticipacion!==''&&ag.anticipacion!=null?+ag.anticipacion:2;}
   if(t.error||c.error){
     const e=t.error||c.error;console.warn(e);
@@ -452,9 +475,10 @@ async function toggleClase(id,activo){
 function setTab(t){
   _tab=t;
   document.querySelectorAll('.tab').forEach(b=>b.classList.toggle('on',b.dataset.tab===t));
-  ['proximos','bloqueos','clase','historial','comisiones','horarios'].forEach(k=>document.getElementById('tab-'+k).style.display=k===t?'':'none');
+  ['proximos','bloqueos','clase','historial','comisiones','horarios','precios'].forEach(k=>document.getElementById('tab-'+k).style.display=k===t?'':'none');
   if(t==='comisiones')renderComisiones();
   if(t==='horarios')renderHorarios();
+  if(t==='precios')renderPrecios();
 }
 function badge(e){
   return {pendiente_senia:'<span class="badge b-pend">Falta seña</span>',confirmado:'<span class="badge b-ok">Confirmado</span>',
@@ -494,6 +518,7 @@ function render(){
    if(HORAS.includes(m))mHora.value=m;if(b==='todo'||HORAS.includes(b))bHora.value=b;
    subHoras.textContent='juancruzconsciencia.lat · Búzios y alrededores · '+[1,2,3,4,5,6,0].filter(d=>DIAS.includes(d)).map(d=>DIAS_N[d]).join(' ')+' · '+HORAS.join(' / ');}
   if(_tab==='horarios')renderHorarios();
+  if(_tab==='precios')renderPrecios();
   {const a=mTrae.value,b=mEsp.value;mTrae.innerHTML=opcionesQuien(null);mEsp.innerHTML=opcionesQuien(null,false);mTrae.value=a;mEsp.value=b;}
   if(_tab==='comisiones')renderComisiones();
   const act=turnos.filter(t=>t.estado!=='cancelado');
@@ -616,7 +641,7 @@ async function renderComisiones(){
         <div class="kpi"><b style="font-size:18px">${suma(todos,i=>!cumplido(i.t)&&!i.pagada)}</b><span>Próximas / sin confirmar (estimado)</span></div>
         <div class="kpi"><b>${lista.length}</b><span>Aliados, vendedores y personas con comisión</span></div>
       </div>
-      <div class="det">Se calcula sobre el precio de cada turno (Barras R$ 300 · Proceso R$ 400 · Mes Energético R$ 1.000 · las reservadas antes del 15/12/2026: R$ 200, R$ 300 y R$ 700 · Clase USD 330; si cobraste otro precio, cambialo con ✏️ Editar). Para asignar quién trajo al cliente o en qué espacio fue: ✏️ Editar en el turno, o en la clase para el espacio.</div>
+      <div class="det">Se calcula sobre el precio de cada turno, el vigente el día en que se reservó (hoy: Barras R$ ${PRECIOS.barras.toLocaleString('de-DE')} · Proceso R$ ${PRECIOS.proceso.toLocaleString('de-DE')} · Mes Energético R$ ${PRECIOS.mes.toLocaleString('de-DE')} · Clase USD ${PRECIOS.clase}; los anteriores están en 💲 Precios; si cobraste otro precio, cambialo con ✏️ Editar). Para asignar quién trajo al cliente o en qué espacio fue: ✏️ Editar en el turno, o en la clase para el espacio.</div>
     </div>
     ${lista.length?lista.map(g=>{
       const k=g.quien.tipo+':'+g.quien.id,pend=g.items.filter(i=>!i.sesion&&cumplido(i.t)&&!i.pagada);
@@ -807,6 +832,61 @@ function htmlPersonas(){
         <button class="btn" onclick="editarPersona('${p.id}')">✏️</button></div>
     </div>`;}).join(''):'<div class="vacio">Todavía no hay personas cargadas. Se agregan acá o desde «Lo trajo» al agendar o editar un turno.</div>'}
     <div class="det">Recomendación directa: elegís a la persona en «Lo trajo». Cobra ${tasas.per_ses}% de la sesión (${tasas.per_cla}% de la clase), o si prefiere, cada ${PER_META} personas que vinieron gana una sesión de regalo. Para el regalo cuentan solo las sesiones ya hechas (las clases no), y se juntan todas desde el principio.</div></div>`;
+}
+/* ── 💲 PRECIOS: lo que se ve en la web (portada, sesiones, gift cards, aliados, explorar, clase) ── */
+function renderPrecios(){
+  const el=document.getElementById('tab-precios');if(!el)return;
+  const P=PRECIOS,fm=v=>Number(v).toLocaleString('de-DE');
+  const inp=(id,v,w=110)=>`<input type="number" id="${id}" value="${v}" min="1" step="1" style="width:${w}px" oninput="precPrev()">`;
+  const fila=(t,cont)=>`<div class="row" style="padding:10px 14px;align-items:center"><div class="info"><div class="n">${t}</div></div><div class="form" style="margin:0">${cont}</div></div>`;
+  el.innerHTML=`<div class="card">
+      <h2>Precios de las sesiones</h2>
+      <p class="det" style="margin:0 0 14px">Es lo que ve la gente en la web, en español, portugués e inglés: portada, sesiones, gift cards, landings de aliados, explorar y la página de la clase. Al guardar se ve al instante, sin subir archivos.</p>
+      <div style="display:flex;flex-direction:column;gap:8px;max-width:640px">
+        ${fila('🌀 Barras de Access',`<label>R$ ${inp('pBar',P.barras)}</label>`)}
+        ${fila('🌿 Proceso de Cuerpos',`<label>R$ ${inp('pPro',P.proceso)}</label>`)}
+        ${fila('✨ Mes Energético (4 sesiones)',`<label>R$ ${inp('pMes',P.mes)}</label>`)}
+        ${fila('📚 Clase de Barras',`<label>USD ${inp('pCla',P.clase)}</label>`)}
+      </div>
+      <div class="det" id="precPrevMes" style="margin-top:10px"></div>
+    </div>
+    <div class="card">
+      <h2>Señas para reservar</h2>
+      <p class="det" style="margin:0 0 12px">Se muestran al reservar (Pix) y en las páginas. Dólares y pesos son para quien ve la web desde Argentina o en inglés. El Mes Energético usa la misma seña que Barras.</p>
+      <div style="display:flex;flex-direction:column;gap:8px;max-width:640px">
+        ${fila('🌀 Barras y ✨ Mes Energético',`<label>R$ ${inp('sBr',P.senia_barras[0],90)}</label><label>USD ${inp('sBu',P.senia_barras[1],80)}</label><label>$ ARS ${inp('sBa',P.senia_barras[2],110)}</label>`)}
+        ${fila('🌿 Proceso de Cuerpos',`<label>R$ ${inp('sPr',P.senia_proceso[0],90)}</label><label>USD ${inp('sPu',P.senia_proceso[1],80)}</label><label>$ ARS ${inp('sPa',P.senia_proceso[2],110)}</label>`)}
+      </div>
+    </div>
+    <div class="card">
+      <button class="btn btn-p" onclick="guardarPrecios()">💾 Guardar y publicar en la web</button>
+      <div class="det" style="margin-top:10px">Comisiones: cada reserva se calcula con el precio vigente el día en que se hizo. Si cambiás un precio, desde hoy vale el nuevo y lo anterior no se toca.</div>
+      <div class="det" style="margin-top:8px"><b>Historial:</b> ${PRECIO_HIST.map(h=>`${h.desde?'desde '+fmt(h.desde):'antes'}: Barras R$ ${fm(h.barras)} · Proceso R$ ${fm(h.proceso)} · Mes R$ ${fm(h.mes)} · Clase USD ${fm(h.clase)}`).join('<br>')}</div>
+      <div class="det" style="margin-top:8px">No cambia solo: Google Maps, la bio de Instagram, flyers impresos y textos de publicaciones. Para que la web lo lea tiene que estar corrido <b>4_BASE_DE_DATOS/69_precios_web.sql</b> en Supabase (una sola vez).</div>
+    </div>`;
+  precPrev();
+}
+function precLeer(){
+  const g=id=>+document.getElementById(id)?.value;
+  return {barras:g('pBar'),proceso:g('pPro'),mes:g('pMes'),clase:g('pCla'),senia_barras:[g('sBr'),g('sBu'),g('sBa')],senia_proceso:[g('sPr'),g('sPu'),g('sPa')]};
+}
+function precPrev(){
+  const el=document.getElementById('precPrevMes');if(!el)return;
+  const p=precLeer(),antes=3*p.barras+p.proceso,fm=v=>Number(v||0).toLocaleString('de-DE');
+  el.innerHTML=`En la web el Mes Energético se ve así: <b>R$ ${fm(p.mes)}</b> <s>R$ ${fm(antes)}</s> · Ahorrás R$ ${fm(Math.max(0,antes-p.mes))} <span style="opacity:.7">(el precio tachado es 3 Barras + 1 Proceso)</span>`;
+}
+async function guardarPrecios(){
+  const p=precLeer(),ok=v=>Number.isFinite(v)&&v>0&&Math.round(v)===v;
+  if(![p.barras,p.proceso,p.mes,p.clase,...p.senia_barras,...p.senia_proceso].every(ok)){toast('Revisá: todos los valores tienen que ser números enteros mayores que 0');return;}
+  if(p.mes>3*p.barras+p.proceso&&!confirm('El Mes Energético queda más caro que 3 Barras + 1 Proceso. ¿Guardar igual?'))return;
+  const hoy=hoyBR(),vig=precioVig(hoy),cambia=['barras','proceso','mes','clase'].some(k=>+vig[k]!==p[k]);
+  let hist=PRECIO_HIST.filter(h=>h.desde!==hoy);
+  if(cambia)hist.push({desde:hoy,barras:p.barras,proceso:p.proceso,mes:p.mes,clase:p.clase});
+  else hist=PRECIO_HIST;
+  const data={...p,historial:hist,actualizado:new Date().toISOString()};
+  const {error}=await _sb.from('configuracion').upsert({id:'cfg_precios_web',data,updated_at:new Date().toISOString()});
+  if(error){toast('Error: '+error.message);return;}
+  aplicarPrecios(data);_comTurnos=null;toast('✓ Precios guardados · ya se ven en la web');render();renderPrecios();
 }
 /* ── ⏰ HORARIOS: sumar, cambiar o sacar horarios y elegir los días de la web ── */
 function renderHorarios(){
