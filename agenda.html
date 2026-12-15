@@ -170,7 +170,7 @@ let HORAS=[...HORAS_DEF],DIAS=[...DIAS_DEF],ANTICIP=2,_hEdit=null;
 const DIAS_N=['Dom','Lun','Mar','Mié','Jue','Vie','Sáb'];
 const ordenH=a=>[...new Set(a)].sort();
 const SERV={barras:'🌀 Barras de Access',proceso_cuerpos:'🌿 Proceso de Cuerpos',clase_barras:'📚 Clase de Barras',bloqueo:'⛔ Bloqueado'};
-const SENIA={barras:'R$ 100 / USD 30 / $30.000 ARS',proceso_cuerpos:'R$ 150 / USD 35 / $45.000 ARS'};
+const SENIA={barras:'R$ 150 / USD 35 / $45.000 ARS',proceso_cuerpos:'R$ 200 / USD 45 / $60.000 ARS'};
 let turnos=[], clases=[], _tab='proximos', _editClase=null, _editTurno=null;
 
 /* ── COMISIONES ──
@@ -184,14 +184,16 @@ let turnos=[], clases=[], _tab='proximos', _editClase=null, _editTurno=null;
 const TASAS_DEF={ses_trae:20,ses_esp:20,cla_trae:10,cla_esp:10,ven_ses:20,ven_cla:10,per_ses:10,per_cla:10};
 const PER_META=5; // recomendaciones para ganar 1 sesión de regalo
 const ICOQ={aliado:'🏨',vendedor:'🧑‍💼',persona:'🙋'},LBLQ={aliado:'Aliado',vendedor:'Vendedor',persona:'Recomienda'},PFX={aliado:'a:',vendedor:'v:',persona:'p:'};
-const PRECIO={barras:{m:'R$',v:200},proceso_cuerpos:{m:'R$',v:300},clase_barras:{m:'USD',v:330}};
+const PRECIO={barras:{m:'R$',v:300},proceso_cuerpos:{m:'R$',v:400},clase_barras:{m:'USD',v:330}};
+const PRECIO_ANTES={barras:200,proceso_cuerpos:300},PRECIO_DESDE='2026-12-15'; // reservas hechas antes del aumento valen el precio viejo
 const WEB='https://www.juancruzconsciencia.lat/';
 let aliados=[], vendedores=[], personas=[], _perTurnos=null, tasas={...TASAS_DEF}, _comMes=null, _comTurnos=null, _editVend=null;
 const fmtM=(m,v)=>m+' '+(Math.round(v*100)/100).toLocaleString('es-AR');
 function precioDe(t){
   const d=t.data||{};
   if(d.precio!=null&&d.precio!=='')return {m:d.moneda||(t.servicio==='clase_barras'?'USD':'R$'),v:+d.precio||0};
-  if(d.pack==='mes_energetico')return {m:'R$',v:700};
+  if(d.pack==='mes_energetico')return {m:'R$',v:t.created_at&&t.created_at.slice(0,10)<PRECIO_DESDE?700:1000};
+  if(PRECIO_ANTES[t.servicio]&&t.created_at&&t.created_at.slice(0,10)<PRECIO_DESDE)return {m:'R$',v:PRECIO_ANTES[t.servicio]};
   return PRECIO[t.servicio]||{m:'R$',v:0};
 }
 function traeDe(t){
@@ -614,7 +616,7 @@ async function renderComisiones(){
         <div class="kpi"><b style="font-size:18px">${suma(todos,i=>!cumplido(i.t)&&!i.pagada)}</b><span>Próximas / sin confirmar (estimado)</span></div>
         <div class="kpi"><b>${lista.length}</b><span>Aliados, vendedores y personas con comisión</span></div>
       </div>
-      <div class="det">Se calcula sobre el precio de cada turno (Barras R$ 200 · Proceso R$ 300 · Mes Energético R$ 700 · Clase USD 330; si cobraste otro precio, cambialo con ✏️ Editar). Para asignar quién trajo al cliente o en qué espacio fue: ✏️ Editar en el turno, o en la clase para el espacio.</div>
+      <div class="det">Se calcula sobre el precio de cada turno (Barras R$ 300 · Proceso R$ 400 · Mes Energético R$ 1.000 · las reservadas antes del 15/12/2026: R$ 200, R$ 300 y R$ 700 · Clase USD 330; si cobraste otro precio, cambialo con ✏️ Editar). Para asignar quién trajo al cliente o en qué espacio fue: ✏️ Editar en el turno, o en la clase para el espacio.</div>
     </div>
     ${lista.length?lista.map(g=>{
       const k=g.quien.tipo+':'+g.quien.id,pend=g.items.filter(i=>!i.sesion&&cumplido(i.t)&&!i.pagada);
@@ -741,7 +743,7 @@ async function guardarVendedores(lista){
 }
 /* personas que recomiendan directo: 10% en plata, o 1 sesión de regalo cada ${PER_META} recomendados (premio 'sesion') */
 async function cargarPerTurnos(){
-  const {data,error}=await _sb.from('turnos').select('id,fecha,estado,servicio,data').filter('data->trae->>tipo','eq','persona');
+  const {data,error}=await _sb.from('turnos').select('id,created_at,fecha,estado,servicio,data').filter('data->trae->>tipo','eq','persona');
   _perTurnos=error?[]:(data||[]);
 }
 function cuentaPersona(p){

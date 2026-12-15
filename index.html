@@ -1438,6 +1438,7 @@ th{background:rgba(28,26,46,.88)!important;}
   </div>
   <div id="bpSerInfo" style="font-size:11.5px;color:var(--muted);margin:-4px 0 10px"></div>
   <label style="display:flex;align-items:center;gap:6px;cursor:pointer;font-size:12.5px;margin-bottom:12px"><input type="checkbox" id="bpClase" style="accent-color:var(--gold)"> 🎓 Hizo la clase de Barras (puede dar y recibir)</label>
+  <label style="display:flex;align-items:center;gap:6px;cursor:pointer;font-size:12.5px;margin-bottom:12px"><input type="checkbox" id="bpFac" style="accent-color:var(--gold)"> 🤝 Facilita Barras (entre facilitadores no se cobra)</label>
   <div class="fg"><label>Notas</label><textarea id="bpNotas" rows="2" placeholder="Cómo llegó, qué le pasó, si quiere hacer la clase…"></textarea></div>
   <div style="margin-bottom:14px"><div style="font-size:11px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.4px;margin-bottom:6px">Encuentros a los que fue <span style="font-weight:400;text-transform:none;letter-spacing:0">— si aportó, poné el monto: entra solo en la caja de Barras</span></div>
    <div id="bpAsis" style="display:flex;flex-direction:column;gap:6px;max-height:40vh;overflow-y:auto"></div></div>
@@ -3259,24 +3260,33 @@ function renderNuevosProspectos(){
   </div>`;
 }
 
-function renderVision(tot){
+/* sesiones de otros facilitadores hechas en encuentros de Barras (no están en la pestaña Sesiones): suman al millón */
+let _visExtra=null,_visTot=0;
+async function _visCargarExtra(){
+  try{const {data,error}=await _sb.from('encuentros').select('id,data');if(error)return;
+    const ids=new Set((data||[]).map(r=>r.id));_visExtra=(data||[]).filter(r=>r.data?.tipo==='barras_parejas'&&ids.has(r.data.enc)).reduce((t,r)=>t+_biMillon(r.data),0);
+    if(_visExtra&&document.getElementById('visionTimeline'))renderVision(_visTot);}catch(e){}
+}
+function renderVision(base){
+  _visTot=base;if(_visExtra===null){_visExtra=0;_visCargarExtra();}
+  const tot=base+_visExtra;
   const sorted=[...sessions].sort((a,b)=>new Date(a.fecha)-new Date(b.fecha));
   let foundNext=false,html='';
   OBJ_LIST.forEach(m=>{
     const done=tot>=m,isNext=!done&&!foundNext;
     if(isNext)foundNext=true;
-    const dateStr=done?(MS[String(m)]||(sorted[m-1]?sorted[m-1].fecha:null)):null;
+    const dateStr=done?(MS[String(m)]||(sorted[m-1]?sorted[m-1].fecha:'')):null;
     const pct=done?100:Math.min(99,parseFloat((tot/m*100).toFixed(2)));
     html+=`<div class="vis-item">
       <div class="vis-dot ${done?'done':isNext?'next':'fut'}">${done?'✓':isNext?'→':'·'}</div>
       <div class="vis-info">
         <div class="vis-title" style="color:${done?'var(--gl)':isNext?'var(--text)':'var(--muted)'}">${OBJ_LABELS[m]} — ${m.toLocaleString('es-AR')} sesiones</div>
-        <div class="vis-sub">${done?'✅ Alcanzado el '+fd(dateStr):isNext?`🔥 En progreso — ${(m-tot).toLocaleString('es-AR')} restantes`:`⌛ Faltan ${(m-tot).toLocaleString('es-AR')} sesiones`}</div>
+        <div class="vis-sub">${done?'✅ Alcanzado'+(dateStr?' el '+fd(dateStr):''):isNext?`🔥 En progreso — ${(m-tot).toLocaleString('es-AR')} restantes`:`⌛ Faltan ${(m-tot).toLocaleString('es-AR')} sesiones`}</div>
       </div>
       <div class="vis-bar"><div class="vis-pct">${pct}%</div><div class="pb"><div class="pf" style="width:${pct}%"></div></div></div>
     </div>`;
   });
-  document.getElementById('visionTimeline').innerHTML=html;
+  document.getElementById('visionTimeline').innerHTML=`<div style="font-size:13px;margin-bottom:10px"><b style="font-size:22px;color:var(--gl)">${tot.toLocaleString('es-AR')}</b> sesiones${_visExtra?` <span style="font-size:11.5px;color:var(--muted)">· ${base.toLocaleString('es-AR')} en Sesiones + ${_visExtra} de facilitadores en encuentros</span>`:''}</div>`+html;
 }
 
 function renderBday(now){
@@ -14697,7 +14707,7 @@ async function renderEnc(sinRecargar){
         <td style="max-width:180px">${_encE(r.facilitadores||'')}</td>
         <td>${faltaPart}</td>
         <td>${(r.fotos||[]).length||''}</td>
-        <td style="white-space:nowrap"><button class="btn btn-s btn-sm" onclick="abrirEnc('${_encE(r.id)}')">✏️</button> <button class="btn btn-d btn-sm" onclick="borrarEnc('${_encE(r.id)}')">🗑</button></td>
+        <td style="white-space:nowrap">${r.comunidad==='barras'&&!plan&&r.fecha<=hoy?`<button class="btn btn-s btn-sm" title="Sesiones hechas en el encuentro (privado)" onclick="abrirIntercambio('${_encE(r.id)}')">🤲 ${_biFila(r.id)?_biTot(_biFila(r.id)):'+'}</button> `:''}<button class="btn btn-s btn-sm" onclick="abrirEnc('${_encE(r.id)}')">✏️</button> <button class="btn btn-d btn-sm" onclick="borrarEnc('${_encE(r.id)}')">🗑</button></td>
       </tr>`;}).join('')}
     </tbody></table></div>`;
 }
@@ -15433,7 +15443,7 @@ function cajaResWhatsapp(){
 /* ══════════ BARRAS EN BÚZIOS · PERSONAS QUE SE HACEN BARRAS ══════════
    Filas tipo "persona_barras" (activo:false, privadas): {nombre,whatsapp,ser_id,hizo_clase,notas,asis:{[encId]:{rol,pago,medio}}}
    Cada aporte (pago>0) se refleja como ingreso en la caja de Barras (mov-bp-{persona}-{encuentro}). */
-const BP_ROL={recibio:'🙌 Recibió',dio:'🤲 Dio y recibió'};
+const BP_ROL={recibio:'🙌 Recibió',dio:'🤲 Dio y recibió',solo_dio:'🤲 Dio',vino:'👋 Vino'};
 const _bpEncs=()=>_encs.filter(r=>(r.tipo||'encuentro')==='encuentro'&&r.comunidad==='barras'&&_encConf(r)&&r.fecha).sort((a,b)=>b.fecha.localeCompare(a.fecha));
 const _bpAporteDef=e=>{const n=parseFloat(String(e?.aporte||'').replace(/[^\d,.]/g,'').replace(',','.'));return n>0?n:'';};
 const _bpSeres=()=>typeof seres!=='undefined'&&Array.isArray(seres)?seres:[];
@@ -15448,15 +15458,15 @@ function _encVistaPersonas(){
   const totAp=P.reduce((t,p)=>t+aporto(p),0);
   // control por encuentro: participantes cargados vs personas registradas
   const control=E.filter(e=>e.fecha<hoy).map(e=>{const n=P.filter(p=>(p.asis||{})[e.id]).length;const falta=(+e.participantes||0)-n;
-    return `<div style="display:flex;justify-content:space-between;gap:8px;font-size:12.5px;padding:4px 0;border-bottom:1px solid var(--border)"><span>${_encE(_encNom(e))} · ${fd(e.fecha)}</span><span style="color:${falta>0?'var(--or)':'var(--muted)'}">${n} de ${e.participantes||'?'} registradas</span></div>`;}).join('');
+    return `<div style="display:flex;justify-content:space-between;gap:8px;font-size:12.5px;padding:4px 0;border-bottom:1px solid var(--border)"><span>${_encE(_encNom(e))} · ${fd(e.fecha)}</span><span style="color:${falta>0?'var(--or)':'var(--muted)'}">${n} de ${e.participantes||'?'} registradas${(n=>n?' · <b>'+n+' sesiones</b>':'')(_biTot(_biFila(e.id)))} <button class="btn btn-s btn-sm" style="padding:1px 8px" onclick="abrirIntercambio('${_encE(e.id)}')">🤲 Sesiones</button></span></div>`;}).join('');
   const filas=P.map(p=>{
     const v=visitas(p).map(id=>encMap.get(id)).sort((a,b)=>a.fecha.localeCompare(b.fecha));
     const ult=v.length?v[v.length-1].fecha:'';
     const wa=(p.whatsapp||'').replace(/[^\d]/g,'');
     return `<tr>
-      <td style="font-weight:600">${_encE(p.nombre)}${p.ser_id?' <span class="bdg b-bl" title="Está en Seres">Seres</span>':''}${p.hizo_clase?' <span class="bdg b-or">🎓 Clase</span>':''}</td>
+      <td style="font-weight:600">${_encE(p.nombre)}${p.ser_id?' <span class="bdg b-bl" title="Está en Seres">Seres</span>':''}${p.hizo_clase?' <span class="bdg b-or">🎓 Clase</span>':''}${p.facilitador?' <span class="bdg b-gr">🤝 Facilita</span>':''}${(c=>c.length?`<div style="font-size:10.5px;font-weight:400;color:var(--muted)">con ${c.map(([n,x])=>_encE(n)+(x.dio&&x.recibio?' ⇄':x.dio?' (le hizo)':' (recibió)')).join(', ')}</div>`:'')(Object.entries(_biCon(p.id)))}</td>
       <td>${wa?`<a href="https://wa.me/${wa}" target="_blank" rel="noopener" style="color:var(--gl)">${_encE(p.whatsapp)}</a>`:'<span style="color:var(--muted)">—</span>'}</td>
-      <td>${v.map(e=>`<span class="bdg b-gy" title="${_encE(BP_ROL[(p.asis[e.id]||{}).rol]||'')}" style="margin:1px">N° ${_encE(e.numero||'?')} ${(p.asis[e.id]||{}).rol==='dio'?'🤲':'🙌'}</span>`).join('')||'<span style="color:var(--muted)">—</span>'}</td>
+      <td>${v.map(e=>`<span class="bdg b-gy" title="${_encE(BP_ROL[(p.asis[e.id]||{}).rol]||'')}" style="margin:1px">N° ${_encE(e.numero||'?')} ${(BP_ROL[(p.asis[e.id]||{}).rol]||'🙌').split(' ')[0]}</span>`).join('')||'<span style="color:var(--muted)">—</span>'}</td>
       <td>${aporto(p)?_cajaMon(aporto(p)):'<span style="color:var(--muted)">—</span>'}</td>
       <td style="white-space:nowrap">${ult?fd(ult):''}</td>
       <td><button class="btn btn-s btn-sm" onclick="abrirBarPer('${_encE(p.id)}')">✏️</button></td></tr>`;}).join('');
@@ -15465,12 +15475,13 @@ function _encVistaPersonas(){
       <div class="kc go"><div class="ki">👥</div><div class="kl">Personas</div><div class="kv">${P.length}</div><div class="ks">registradas</div></div>
       <div class="kc bl"><div class="ki">🔁</div><div class="kl">Volvieron</div><div class="kv">${volvieron}</div><div class="ks">fueron a más de un encuentro</div></div>
       <div class="kc pu"><div class="ki">🎓</div><div class="kl">Hicieron la clase</div><div class="kv">${clase}</div><div class="ks">pueden dar y recibir</div></div>
+      <div class="kc go"><div class="ki">🤲</div><div class="kl">Sesiones en encuentros</div><div class="kv">${_biTodas()}</div><div class="ks">${(n=>n?(_biTodas()/n).toFixed(1).replace(".",",")+" por encuentro (en "+n+")":"cargalas en cada encuentro")(E.filter(e=>_biTot(_biFila(e.id))).length)}</div></div>
       <div class="kc gr"><div class="ki">💰</div><div class="kl">Aportaron</div><div class="kv" style="font-size:22px">${_cajaMon(totAp)}</div><div class="ks">en total</div></div>
     </div>
     <div style="display:flex;gap:8px;margin-bottom:12px"><button class="btn btn-p btn-sm" onclick="abrirBarPer(null)">+ Persona</button></div>
     ${P.length?`<div style="overflow-x:auto;margin-bottom:16px"><table><thead><tr><th>Nombre</th><th>WhatsApp</th><th>Encuentros</th><th>Aportó</th><th>Última vez</th><th></th></tr></thead><tbody>${filas}</tbody></table></div>`
       :'<div style="color:var(--muted);padding:12px 0 20px">Todavía no hay personas registradas. Tocá «+ Persona».</div>'}
-    ${control?_encCard('Control por encuentro',control+'<div style="font-size:11px;color:var(--muted);margin-top:8px">«Participantes» es el número que cargaste en cada encuentro.</div>'):''}`;
+    ${control?_encCard('Sesiones y personas por encuentro',control+'<div style="font-size:11px;color:var(--muted);margin-top:8px">«Participantes» es el número que cargaste en cada encuentro.</div>'):''}`;
 }
 
 function abrirBarPer(id){
@@ -15481,6 +15492,7 @@ function abrirBarPer(id){
   $('bpNombre').value=p?.nombre||'';
   $('bpWa').value=p?.whatsapp||'';
   $('bpClase').checked=!!p?.hizo_clase;
+  $('bpFac').checked=!!p?.facilitador;
   $('bpNotas').value=p?.notas||'';
   $('bpBorrarBtn').style.display=p?'':'none';
   $('bpSeresList').innerHTML=_bpSeres().filter(s=>s&&s.nombre).map(s=>`<option value="${_encE(s.nombre)}">`).join('');
@@ -15490,7 +15502,7 @@ function abrirBarPer(id){
   $('bpAsis').innerHTML=E.length?E.map(e=>{const a=asis[e.id];return `
     <div class="bp-row" data-enc="${_encE(e.id)}" style="display:grid;grid-template-columns:minmax(0,1.6fr) 1fr 90px 100px;gap:6px;align-items:center;background:var(--card2);border:1px solid var(--border);border-radius:10px;padding:6px 10px">
       <label style="display:flex;align-items:center;gap:6px;font-size:12.5px;cursor:pointer;margin:0"><input type="checkbox" class="bp-fue" ${a?'checked':''} style="accent-color:var(--gold)" onchange="_bpFue(this)"> N° ${_encE(e.numero||'?')} · ${fd(e.fecha)}${e.lugar?' · '+_encE(e.lugar):''}</label>
-      <select class="fi bp-rol" style="font-size:12px"><option value="recibio"${a?.rol!=='dio'?' selected':''}>🙌 Recibió</option><option value="dio"${a?.rol==='dio'?' selected':''}>🤲 Dio y recibió</option></select>
+      <select class="fi bp-rol" style="font-size:12px">${Object.entries(BP_ROL).map(([k,l])=>`<option value="${k}"${(a?.rol||'recibio')===k?' selected':''}>${l}</option>`).join('')}</select>
       <input type="number" class="bp-pago" style="width:100%;padding:7px 10px;background:var(--card);border:1px solid var(--border);border-radius:8px;color:var(--text);font-size:12px" min="0" step="0.01" placeholder="R$" value="${a?(a.pago??''):''}" data-def="${_bpAporteDef(e)}" title="Aporte en R$">
       <select class="fi bp-medio" style="font-size:12px"><option${a?.medio==='Efectivo'?'':' selected'}>Pix</option><option${a?.medio==='Efectivo'?' selected':''}>Efectivo</option><option${a?.medio==='Transferencia'?' selected':''}>Transferencia</option></select>
     </div>`;}).join(''):'<div style="font-size:12px;color:var(--muted)">No hay encuentros de Barras cargados.</div>';
@@ -15498,7 +15510,7 @@ function abrirBarPer(id){
 }
 function _bpFue(cb){ // al tildar, propone el aporte del encuentro (ej. R$ 108)
   const row=cb.closest('.bp-row'),i=row.querySelector('.bp-pago');
-  if(cb.checked&&i.value===''&&i.dataset.def)i.value=i.dataset.def;
+  if(cb.checked&&i.value===''&&i.dataset.def&&!document.getElementById('bpFac').checked)i.value=i.dataset.def;
   if(!cb.checked)i.value='';
 }
 function _bpBuscarSer(soloInfo){
@@ -15521,7 +15533,7 @@ async function guardarBarPer(){
     asis[row.dataset.enc]={rol:row.querySelector('.bp-rol').value,pago:pago>0?pago:null,medio:row.querySelector('.bp-medio').value};
   });
   const data={tipo:'persona_barras',comunidad:'barras',activo:false,nombre,whatsapp:$('bpWa').value.trim(),ser_id:$('bpId').dataset.ser||'',
-    hizo_clase:$('bpClase').checked,notas:$('bpNotas').value.trim(),asis};
+    hizo_clase:$('bpClase').checked,facilitador:$('bpFac').checked,notas:$('bpNotas').value.trim(),asis};
   // movimientos de caja que corresponden a sus aportes
   const encMap=new Map(_bpEncs().map(e=>[e.id,e]));
   const movs=Object.entries(asis).filter(([eid,a])=>a.pago>0&&encMap.has(eid)).map(([eid,a])=>{const e=encMap.get(eid);return {id:`mov-bp-${id}-${eid}`,data:{
@@ -15544,6 +15556,106 @@ async function borrarBarPer(){
   const {error}=await _sb.from('encuentros').delete().in('id',[id,...movs]);
   if(error){toast('⚠️ '+error.message,'err');return;}
   toast('🗑 Persona borrada');closeModal('moBarPer');renderEnc();
+}
+
+/* ══════════ BARRAS · QUIÉN SE HIZO BARRAS CON QUIÉN (pedido 14/12) ══════════
+   Fila privada por encuentro: id 'bi-'+enc, tipo "barras_parejas", activo:false (la web no la lee): {enc,fecha,personas:[id],total,pares:[{de,a}]}.
+   total = sesiones hechas en el encuentro (alcanza con ese número; las parejas son opcionales).
+   Cada par = una Barra hecha. Al guardar actualiza asis de cada persona y los aportes de la caja (mismo id mov-bp-… que 👥 Personas).
+   Quien facilita no paga. Cada persona cuenta una asistencia para la meta de intercambios. */
+let _bi=null;
+const _biK=t=>(t||'').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+const _biTot=r=>r?Math.max(+r.total||0,(r.pares||[]).length):0;
+/* Regla (14/12): la meta de sesiones (+340) cuenta solo las que da Juan Cruz (pestaña Sesiones); las de otros facilitadores suman al millón.
+   cargadas = las de ese encuentro que ya están en Sesiones, para no contarlas dos veces. */
+const _biMillon=r=>r?Math.max(0,_biTot(r)-(+r.cargadas||0)):0;
+const _biDelDia=f=>(typeof sessions!=='undefined'?sessions:[]).filter(x=>x.fecha===f&&(x.estado||'Completado')==='Completado');
+const _biTodas=()=>{const ok=new Set(_bpEncs().map(e=>e.id));return _encs.filter(r=>r.tipo==='barras_parejas'&&ok.has(r.enc)).reduce((t,r)=>t+_biTot(r),0);};
+const _biFila=eid=>_encs.find(r=>r.id==='bi-'+eid);
+const _biPares=()=>{const ok=new Set(_bpEncs().map(e=>e.id));return _encs.filter(r=>r.tipo==='barras_parejas'&&ok.has(r.enc)).flatMap(r=>(r.pares||[]).map(x=>({...x,enc:r.enc,fecha:r.fecha})));};
+function _biCon(pid){ // con quiénes intercambió: {nombre: {dio,recibio}}
+  const N=new Map(_encs.filter(r=>r.tipo==='persona_barras').map(r=>[r.id,r.nombre])),m={};
+  _biPares().forEach(x=>{const o=x.de===pid?x.a:x.a===pid?x.de:'';if(!o||!N.has(o))return;const k=N.get(o);m[k]=m[k]||{dio:0,recibio:0};m[k][x.de===pid?'dio':'recibio']++;});
+  return m;
+}
+async function abrirIntercambio(eid){
+  if(!await _encCargar())return;
+  const e=_encs.find(r=>r.id===eid);if(!e)return;
+  const P=_encs.filter(r=>r.tipo==='persona_barras'),f=_biFila(eid),L=[];
+  const add=(p,nombre,fac)=>{const a=p?(p.asis||{})[eid]||{}:{};L.push({id:p?p.id:'bp-'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),nuevo:!p,nombre:p?p.nombre:nombre,fac:p&&p.facilitador!==undefined?!!p.facilitador:fac,pago:a.pago||'',medio:a.medio||'Pix'});};
+  P.filter(p=>(p.asis||{})[eid]).forEach(p=>add(p,'',false));
+  if(!f)_encFacs(e.facilitadores).forEach(n=>{if(!L.some(x=>_biK(x.nombre)===_biK(n)))add(P.find(p=>_biK(p.nombre)===_biK(n)),n,true);});
+  const hay=new Set(L.map(x=>x.id));
+  _bi={e,personas:L,total:f?.total||'',cargadas:f?(+f.cargadas||0):_biDelDia(e.fecha).length,pares:(f?.pares||[]).filter(x=>hay.has(x.de)&&hay.has(x.a)).map(x=>({...x})),def:_bpAporteDef(e)};
+  if(!document.getElementById('moBi'))document.body.insertAdjacentHTML('beforeend','<div class="mo" id="moBi"><div class="mb" style="width:680px" id="biCaja"></div></div>');
+  _biPintar();document.getElementById('moBi').classList.add('open');
+}
+function _biPintar(){
+  const L=_bi.personas,op=s=>'<option value="">Elegir…</option>'+L.map(p=>`<option value="${_encE(p.id)}"${p.id===s?' selected':''}>${_encE(p.nombre)}</option>`).join('');
+  const est='font-size:12px;padding:6px 8px;background:var(--card);border:1px solid var(--border);border-radius:8px;color:var(--text)';
+  const tit=t=>`<div style="font-size:11px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.4px;margin:14px 0 6px">${t}</div>`;
+  const usados=new Set(_bi.pares.flatMap(x=>[x.de,x.a])),sin=L.filter(p=>!usados.has(p.id));
+  const tot=L.reduce((t,p)=>t+(p.fac?0:+p.pago||0),0);
+  document.getElementById('biCaja').innerHTML=`<h2>🤲 Sesiones del encuentro · N° ${_encE(_bi.e.numero||'?')} · ${fd(_bi.e.fecha)}</h2>
+   <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;background:var(--card2);border:1px solid var(--gold);border-radius:12px;padding:10px 14px"><label style="flex:1;min-width:200px;margin:0;font-size:13.5px;font-weight:600;color:var(--text)">Sesiones de Barras hechas en total<div style="font-size:11px;font-weight:400;color:var(--muted)">Contá también los intercambios entre facilitadores. 🔒 Solo lo ves vos.</div></label>
+     <input id="biTotal" type="number" min="0" step="1" value="${_encE(Math.max(+_bi.total||0,_bi.pares.length)||'')}" placeholder="0" onchange="_bi.total=Math.max(0,parseInt(this.value)||0);if(_bi.total<_bi.pares.length)toast('Hay '+_bi.pares.length+' anotadas abajo','err');_biPintar()" style="width:90px;text-align:center;font-size:22px;font-weight:800;padding:6px;background:var(--card);border:1px solid var(--border);border-radius:8px;color:var(--text)"></div>
+   <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;padding:8px 14px 0"><div style="flex:1;min-width:200px;font-size:12.5px">De esas, ya cargadas en la pestaña Sesiones<div style="font-size:11px;color:var(--muted)">${(D=>D.length?'Ese día figuran: '+D.map(x=>_encE(x.ser)+' (con '+_encE((x.facilitador||'?').split(' ').slice(0,2).join(' '))+')').join(', '):'Ese día no hay ninguna cargada. Las que diste vos cargalas ahí: suman a tu meta de +340.')(_biDelDia(_bi.e.fecha))}</div></div>
+     <input id="biCarg" type="number" min="0" step="1" value="${_encE(_bi.cargadas)}" onchange="_bi.cargadas=Math.max(0,parseInt(this.value)||0);_biPintar()" style="width:90px;text-align:center;${est}"></div>
+   <div style="padding:6px 14px 0;font-size:12.5px;color:var(--gl)">🌍 Suman al millón: <b>+${Math.max(0,Math.max(+_bi.total||0,_bi.pares.length)-(+_bi.cargadas||0))}</b></div>
+   ${tit('Quiénes vinieron')}
+   <div style="display:flex;flex-direction:column;gap:5px">${L.map((p,i)=>`<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;background:var(--card2);border:1px solid var(--border);border-radius:10px;padding:5px 10px">
+     <b style="flex:1;min-width:110px;font-size:13px">${_encE(p.nombre)}${p.nuevo?' <span style="font-size:10px;font-weight:400;color:var(--gl)">se suma a Personas</span>':''}</b>
+     <label style="display:flex;gap:5px;align-items:center;font-size:12px;margin:0;cursor:pointer"><input type="checkbox" ${p.fac?'checked':''} onchange="_biFac(${i},this.checked)" style="accent-color:var(--gold)"> Facilita</label>
+     ${p.fac?'<span style="font-size:11.5px;color:var(--green);min-width:160px">🤝 Intercambio, sin cobro</span>':`<span style="display:flex;gap:5px;min-width:160px"><input type="number" min="0" step="0.01" placeholder="R$" value="${_encE(p.pago)}" onchange="_bi.personas[${i}].pago=this.value;_biPintar()" style="width:75px;${est}"><select onchange="_bi.personas[${i}].medio=this.value" style="${est}">${['Pix','Efectivo','Transferencia'].map(m=>`<option${p.medio===m?' selected':''}>${m}</option>`).join('')}</select></span>`}
+     <button class="btn btn-s btn-sm" title="No vino" onclick="_biQuitar(${i})">✕</button></div>`).join('')||'<div style="font-size:12px;color:var(--muted)">Agregá a la primera persona.</div>'}</div>
+   <div style="display:flex;gap:6px;margin-top:7px"><input id="biNombre" list="biLista" placeholder="+ Nombre de quien vino" style="flex:1;${est}" onkeydown="if(event.key==='Enter'){event.preventDefault();_biAgregar();}"><datalist id="biLista">${[...new Set([..._encs.filter(r=>r.tipo==='persona_barras').map(r=>r.nombre),..._bpSeres().filter(s=>s&&s.nombre).map(s=>s.nombre)])].map(n=>`<option value="${_encE(n)}">`).join('')}</datalist><button class="btn btn-s btn-sm" onclick="_biAgregar()">Agregar</button></div>
+   ${tit('Quién le hizo Barras a quién · opcional')}
+   <div style="display:flex;flex-direction:column;gap:5px">${_bi.pares.map((x,i)=>`<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap"><select style="flex:1;min-width:120px;${est}" onchange="_biPar(${i},'de',this.value)">${op(x.de)}</select><span style="font-size:12px;color:var(--muted)">le hizo a</span><select style="flex:1;min-width:120px;${est}" onchange="_biPar(${i},'a',this.value)">${op(x.a)}</select>
+     <button class="btn btn-s btn-sm" title="Después cambiaron: agregar la vuelta" onclick="_biVuelta(${i})">⇄ Y al revés</button><button class="btn btn-s btn-sm" title="Quitar" onclick="_bi.pares.splice(${i},1);_biPintar()">✕</button></div>`).join('')||'<div style="font-size:12px;color:var(--muted)">Todavía no anotaste ninguna.</div>'}</div>
+   <button class="btn btn-s btn-sm" style="margin-top:7px" onclick="_bi.pares.push({de:'',a:''});_biPintar()">+ Otra Barra</button>
+   <div style="font-size:12px;color:var(--muted);margin-top:12px;line-height:1.6"><b style="color:var(--text)">${L.length}</b> personas suman a la meta de intercambios · <b style="color:var(--text)">${Math.max(+_bi.total||0,_bi.pares.length)}</b> sesiones hechas · entran a la caja <b style="color:var(--text)">${_cajaMon(tot)}</b>${_bi.pares.length&&sin.length?`<br>Sin Barras anotadas: ${sin.map(p=>_encE(p.nombre)).join(', ')}`:''}</div>
+   <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px"><button class="btn btn-s" onclick="closeModal('moBi')">Cancelar</button><button class="btn btn-p" id="biGuardar" onclick="guardarIntercambio()">Guardar</button></div>`;
+}
+function _biFac(i,on){const p=_bi.personas[i];p.fac=on;p.pago=on?'':(p.pago||_bi.def);_biPintar();}
+function _biQuitar(i){const p=_bi.personas.splice(i,1)[0];_bi.pares=_bi.pares.filter(x=>x.de!==p.id&&x.a!==p.id);_biPintar();}
+function _biPar(i,k,v){const x=_bi.pares[i];x[k]=v;if(v&&x.de===x.a){x[k]='';toast('⚠️ Elegí dos personas distintas','err');}_biPintar();}
+function _biVuelta(i){const x=_bi.pares[i];if(!x.de||!x.a){toast('⚠️ Primero elegí las dos personas','err');return;}
+  if(_bi.pares.some(y=>y.de===x.a&&y.a===x.de)){toast('La vuelta ya está anotada');return;}_bi.pares.splice(i+1,0,{de:x.a,a:x.de});_biPintar();}
+function _biAgregar(){
+  const n=document.getElementById('biNombre').value.trim();if(!n)return;
+  if(_bi.personas.some(p=>_biK(p.nombre)===_biK(n))){toast('Ya está en la lista');return;}
+  const p=_encs.find(r=>r.tipo==='persona_barras'&&_biK(r.nombre)===_biK(n)),fac=!!p?.facilitador;
+  _bi.personas.push({id:p?p.id:'bp-'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),nuevo:!p,nombre:p?p.nombre:n,fac,pago:fac?'':_bi.def,medio:'Pix'});
+  _biPintar();document.getElementById('biNombre').focus();
+}
+async function guardarIntercambio(){
+  const {e,personas:L}=_bi,eid=e.id;
+  if(_bi.pares.some(x=>!x.de||!x.a)){toast('⚠️ Hay una Barra sin completar: elegí a las dos personas o quitala','err');return;}
+  const pares=_bi.pares.map(x=>({de:x.de,a:x.a})),filas=[],borrar=[];
+  const limpia=r=>{const {id,...d}=r;return d;};
+  L.forEach(p=>{
+    const prev=_encs.find(r=>r.id===p.id),s=prev?null:_bpSeres().find(x=>x&&x.nombre&&_biK(x.nombre)===_biK(p.nombre));
+    const da=pares.some(x=>x.de===p.id),re=pares.some(x=>x.a===p.id),pago=p.fac?0:parseFloat(p.pago)||0;
+    const rol=da&&re?'dio':da?'solo_dio':re?'recibio':((prev?.asis||{})[eid]?.rol||'vino');
+    const base=prev?limpia(prev):{tipo:'persona_barras',comunidad:'barras',activo:false,nombre:p.nombre,whatsapp:s?.celular||'',ser_id:s?String(s.id):'',hizo_clase:p.fac,notas:''};
+    filas.push({id:p.id,data:{...base,facilitador:p.fac,asis:{...(base.asis||{}),[eid]:{rol,pago:pago>0?pago:null,medio:p.medio}}}});
+    const mid=`mov-bp-${p.id}-${eid}`;
+    if(pago>0)filas.push({id:mid,data:{tipo:'mov',comunidad:'barras',activo:false,mov:'ingreso',fecha:e.fecha,monto:pago,moneda:'BRL',concepto:'Aporte · '+p.nombre,categoria:'Aporte de encuentro',medio:p.medio,enc:eid,quien:p.nombre,persona:p.id,auto:true}});
+    else if(_encs.some(r=>r.id===mid))borrar.push(mid);
+  });
+  const estan=new Set(L.map(p=>p.id)); // quien figuraba y se quitó
+  _encs.filter(r=>r.tipo==='persona_barras'&&(r.asis||{})[eid]&&!estan.has(r.id)).forEach(r=>{const d=limpia(r),a={...d.asis};delete a[eid];filas.push({id:r.id,data:{...d,asis:a}});const mid=`mov-bp-${r.id}-${eid}`;if(_encs.some(x=>x.id===mid))borrar.push(mid);});
+  filas.push({id:'bi-'+eid,data:{tipo:'barras_parejas',comunidad:'barras',activo:false,enc:eid,fecha:e.fecha,personas:L.map(p=>p.id),total:Math.max(+_bi.total||0,pares.length),cargadas:+_bi.cargadas||0,pares}});
+  const sube=L.length>(+e.participantes||0);
+  if(sube)filas.push({id:eid,data:{...limpia(e),participantes:L.length}});
+  const b=document.getElementById('biGuardar');b.disabled=true;
+  let {error}=await _sb.from('encuentros').upsert(filas);
+  if(!error&&borrar.length)error=(await _sb.from('encuentros').delete().in('id',borrar)).error;
+  b.disabled=false;
+  if(error){toast('⚠️ '+error.message,'err');return;}
+  _estMetasAuto=null;_visExtra=null;
+  toast(`✓ ${L.length} personas y ${Math.max(+_bi.total||0,pares.length)} sesiones guardadas${sube?' · participantes: '+L.length:''}`);
+  closeModal('moBi');renderEnc();
 }
 
 /* ── Facilitadores de la comunidad + Instagram (filas tipo "persona" en la tabla encuentros) ── */
@@ -16555,7 +16667,7 @@ const EST_DEF={
     {k:'alumnos',l:'Alumnos formados',obj:134,act:0,ico:'🎓',nota:'desde Agenda → Clase',auto:true},
     {k:'clases_g',l:'Clases grandes',obj:12,act:0,ico:'🏫',nota:'realizadas · desde Agenda → Clase',auto:true},
     {k:'clases_p',l:'Clases particulares',obj:12,act:0,ico:'👥',nota:'grupos chicos · desde Agenda → Clase',auto:true},
-    {k:'sesiones',l:'Sesiones realizadas',obj:340,act:0,ico:'✨',nota:'desde el 24/6 (llegada a Brasil)',auto:true},
+    {k:'sesiones',l:'Sesiones que di yo',obj:340,act:0,ico:'✨',nota:'desde el 24/6 · las de otros facilitadores suman al millón',auto:true},
     {k:'intercambios',l:'Asistencias a intercambios de Barras',obj:134,act:0,ico:'🤝',nota:'cada 21 días',auto:true},
     {k:'consciencia',l:'Asistencias a encuentros de Consciencia',obj:543,act:0,ico:'🌿',nota:'una vez por semana',auto:true},
     {k:'resenas',l:'Reseñas en Google Maps',obj:134,act:0,ico:'⭐',nota:'actualizar cada 3 días',cada3:true},
@@ -16576,26 +16688,33 @@ const EST_DEF={
 let _est=null,_estEditando=false,_estSub='vision',_estMetasAuto=null;
 /* Metas que se calculan solas: sesiones (desde el 24/6), asistencias a intercambios de Barras y a encuentros de
    Consciencia (participantes cargados en Encuentros) y aliados activos (pestaña Aliados). */
-async function _estCalcAuto(){
-  if(_estMetasAuto)return _estMetasAuto;
+let _estMetasHora='';
+async function _estCalcAuto(){ // siempre relee la base (antes quedaba el primer cálculo hasta recargar la página)
   const hoy=new Date().toLocaleDateString('sv-SE');
-  const ses=(typeof sessions!=='undefined'?sessions:[]).filter(s=>s.fecha&&s.fecha>='2026-06-24'&&s.fecha<=hoy&&(s.estado||'Completado')==='Completado').length;
-  let barras=0,consc=0,nB=0,nC=0;
-  try{const {data}=await _sb.from('encuentros').select('data');
-    (data||[]).forEach(r=>{const d=r.data||{};if((d.tipo||'encuentro')!=='encuentro')return;const p=parseInt(d.participantes)||0;if(!p)return;
-      if(d.comunidad==='barras'){barras+=p;nB++;}else if(d.comunidad==='consciencia'){consc+=p;nC++;}});}catch(e){}
+  const ses=(typeof sessions!=='undefined'?sessions:[]).filter(s=>s.fecha&&s.fecha>='2026-06-24'&&s.fecha<=hoy&&(s.estado||'Completado')==='Completado'&&s.facilitador===FAC_ADMIN).length;
+  let sesOtros=(typeof sessions!=='undefined'?sessions:[]).filter(s=>s.fecha>='2026-06-24'&&s.fecha<=hoy&&(s.estado||'Completado')==='Completado').length-ses,enEnc=0;
+  let sesBase=ses;try{const {data,error}=await _sb.from('sessions').select('data').gte('data->>fecha','2026-06-24').lte('data->>fecha',hoy);
+    if(!error&&data){const C=data.filter(x=>(x.data?.estado||'Completado')==='Completado');sesBase=C.filter(x=>x.data?.facilitador===FAC_ADMIN).length;sesOtros=C.length-sesBase;}}catch(e){}
+  let barras=0,consc=0,nB=0,nC=0,nPares=0,okEnc=true;
+  try{const {data,error}=await _sb.from('encuentros').select('id,data');if(error)okEnc=false;
+    const idsE=new Set((data||[]).map(r=>r.id));
+    (data||[]).forEach(r=>{const d=r.data||{};if(d.tipo==='barras_parejas'&&idsE.has(d.enc)){nPares+=_biTot(d);if(d.fecha>='2026-06-24')enEnc+=_biMillon(d);}if((d.tipo||'encuentro')!=='encuentro')return;const p=parseInt(d.participantes)||0;if(!p)return;
+      if(d.comunidad==='barras'){barras+=p;nB++;}else if(d.comunidad==='consciencia'){consc+=p;nC++;}});}catch(e){okEnc=false;}
   let aliados=0;try{aliados=(await _aliCargar()).filter(a=>a.estado==='aliado').length;}catch(e){}
   // clases realizadas (fecha ya pasada) y alumnos: los alumnos cargados a mano en la clase, o si no, los inscriptos
-  let cg=0,cp=0,alumnos=0;
+  let cg=0,cp=0,alumnos=0,okCla=true;
   try{
     const hoyC=new Date().toLocaleDateString('sv-SE');
     const [cf,ti]=await Promise.all([_sb.from('clase_fechas').select('id,fecha,data').gte('fecha','2026-06-24').lte('fecha',hoyC),
       _sb.from('turnos').select('estado,data').eq('servicio','clase_barras')]);
     const ins={};(ti.data||[]).forEach(t=>{if(t.estado!=='cancelado'&&t.data?.claseId)ins[t.data.claseId]=(ins[t.data.claseId]||0)+1;});
     (cf.data||[]).forEach(c=>{if((c.data?.tipo||'grande')==='particular')cp++;else cg++;alumnos+=c.data?.alumnos!=null?(+c.data.alumnos||0):(ins[c.id]||0);});
-  }catch(e){}
+    if(cf.error||ti.error)okCla=false;
+  }catch(e){okCla=false;}
   const pedidas=(typeof sessions!=='undefined'?sessions:[]).filter(s=>s.resenaPedida&&s.resenaPedida>='2026-06-24').length;
-  _estMetasAuto={sesiones:ses,intercambios:barras,consciencia:consc,aliados,nB,nC,pedidas,clases_g:cg,clases_p:cp,alumnos};
+  const d=new Date();_estMetasHora=String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0')+(okEnc&&okCla?'':' · ⚠️ parte no se pudo leer');
+  // si algo no se pudo leer va null: se mantiene el número anterior en vez de mostrar 0
+  _estMetasAuto={sesOtros,enEnc,sesiones:sesBase,intercambios:okEnc?barras:null,consciencia:okEnc?consc:null,aliados,nB,nC,nPares,pedidas,clases_g:okCla?cg:null,clases_p:okCla?cp:null,alumnos:okCla?alumnos:null};
   return _estMetasAuto;
 }
 const _estE=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -16646,7 +16765,7 @@ async function renderMktEstrategia(){
           ${m.cada3?(()=>{const d=_est.resenas_fecha?Math.floor((Date.now()-new Date(_est.resenas_fecha+'T12:00'))/864e5):null,toca=d===null||d>=3;
             return`<div style="display:flex;align-items:center;gap:6px;margin:2px 0 6px;flex-wrap:wrap"><button class="btn ${toca?'btn-p':'btn-s'} btn-sm" style="font-size:11px;padding:3px 9px" onclick="_estResenas()">⭐ Actualizar</button>
               <span style="font-size:10.5px;color:${toca?'var(--gl)':'var(--muted)'}">${d===null?'⏰ todavía no se cargó':d===0?'✓ actualizado hoy':(toca?'⏰ toca actualizar · ':'')+'hace '+d+' día'+(d===1?'':'s')}</span></div>`;})():''}
-          <div style="font-size:10.5px;color:var(--muted)">${pct}%${m.nota?' · '+E(m.nota):''}${m.k==='intercambios'&&auto.nB?` · ${auto.nB} intercambios`:''}${m.k==='consciencia'&&auto.nC?` · ${auto.nC} encuentros`:''}${m.k==='resenas'?` · 📨 ${auto.pedidas} pedidas desde Sesiones (automático)`:''}${m.auto?' · 🔄 automático':''}</div>`}
+          <div style="font-size:10.5px;color:var(--muted)">${pct}%${m.nota?' · '+E(m.nota):''}${m.k==='intercambios'&&auto.nB?` · ${auto.nB} intercambios${auto.nPares?` · ${auto.nPares} sesiones en ellos`:''}`:''}${m.k==='consciencia'&&auto.nC?` · ${auto.nC} encuentros`:''}${m.k==='resenas'?` · 📨 ${auto.pedidas} pedidas desde Sesiones (automático)`:''}${m.auto?' · 🔄 automático':''}</div>`}
     </div>`;};
   el.innerHTML=`
     <div style="display:flex;align-items:flex-start;gap:10px;flex-wrap:wrap;margin-bottom:12px">
@@ -16657,7 +16776,8 @@ async function renderMktEstrategia(){
       ${ed?`<button class="btn btn-s btn-sm" onclick="_estEditando=false;_est=null;renderMktEstrategia()">Cancelar</button><button class="btn btn-p btn-sm" onclick="guardarEstrategia()">💾 Guardar</button>`
           :`<button class="btn btn-s btn-sm" onclick="_estEditando=true;renderMktEstrategia()">✏️ Editar / actualizar metas</button>`}
     </div>
-    <div style="font-size:12px;font-weight:800;color:var(--gold);text-transform:uppercase;letter-spacing:.5px;margin:6px 0 8px">📈 Metas de la temporada · mirarlas cada mes</div>
+    <div style="font-size:12px;font-weight:800;color:var(--gold);text-transform:uppercase;letter-spacing:.5px;margin:6px 0 8px">📈 Metas de la temporada · mirarlas cada mes${ed?'':` <button class="btn btn-s btn-sm" style="margin-left:8px;text-transform:none;letter-spacing:0" onclick="renderMktEstrategia()">🔄 Actualizar</button> <span style="font-size:10.5px;font-weight:400;color:var(--muted);text-transform:none;letter-spacing:0">leídas a las ${_estMetasHora}</span>`}</div>
+    ${ed?'':_estTotalSes(auto)}
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:10px;margin-bottom:18px">${_est.metas.map(metaCard).join('')}</div>
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:12px">
       ${_est.bloques.map((b,i)=>`<div style="background:var(--card2);border:1px solid var(--border);border-radius:14px;padding:14px 16px;${['intencion','recorrido','ciclos'].includes(b.k)?'grid-column:1/-1;':''}${b.k==='intencion'?'border-color:rgba(201,168,76,.35)':''}">
@@ -16668,6 +16788,21 @@ async function renderMktEstrategia(){
     </div>
     ${ed?'<div style="font-size:11px;color:var(--muted);margin-top:10px">En los textos, cada línea que empieza con "- " es un punto de la lista.</div>':''}
     ${_est.actualizado&&!ed?`<div style="font-size:11px;color:var(--muted);margin-top:12px">Última edición: ${new Date(_est.actualizado).toLocaleString('es-AR',{dateStyle:'short',timeStyle:'short'})}</div>`:''}`;
+}
+/* al volver a la pestaña del navegador, si las metas están a la vista, se releen */
+document.addEventListener('visibilitychange',()=>{const v=document.getElementById('estVision');if(!document.hidden&&!_estEditando&&_estSub==='vision'&&v&&v.offsetParent&&v.innerHTML)renderMktEstrategia();});
+/* total de sesiones: las que di + las que generé uniendo personas (pedido 14/12) */
+function _estTotalSes(a){
+  const gen=a.sesOtros+a.enEnc,tot=a.sesiones+gen,pc=tot?a.sesiones/tot*100:0,n=x=>x.toLocaleString('es-AR');
+  const col=(ico,l,v,s,c)=>`<div style="flex:1;min-width:150px"><div style="font-size:11.5px;font-weight:700;color:var(--muted)">${ico} ${l}</div><div style="font-size:30px;font-weight:800;line-height:1.2;color:${c}">${n(v)}</div><div style="font-size:11px;color:var(--muted)">${s}</div></div>`;
+  return `<div id="estTotalSes" style="background:var(--card2);border:1px solid var(--gold);border-radius:12px;padding:14px 16px;margin-bottom:12px">
+    <div style="display:flex;gap:16px;flex-wrap:wrap;align-items:flex-start">
+      ${col('🌍','Sesiones en total en Brasil',tot,'desde el 24/6, cuando llegué · todas suman al millón','var(--gl)')}
+      ${col('✨','Las que di yo',a.sesiones,'de la pestaña Sesiones','var(--text)')}
+      ${col('🤝','Las que generé uniendo personas',gen,`${n(a.sesOtros)} de otros facilitadores en Sesiones · ${n(a.enEnc)} en encuentros de Barras`,'var(--green)')}
+    </div>
+    <div style="display:flex;height:8px;border-radius:4px;overflow:hidden;margin-top:12px;background:var(--card)"><div style="width:${pc}%;background:var(--gold)"></div><div style="width:${tot?100-pc:0}%;background:var(--green)"></div></div>
+  </div>`;
 }
 async function _estResenas(){
   const m=_est.metas.find(x=>x.k==='resenas');
@@ -16694,7 +16829,7 @@ async function guardarEstrategia(){
    y de las personas que llegaron por cada grupo. Se guarda en configuracion id 'cfg_fb_grupos'
    {grupos:[{id,nombre,link,nota}], comentarios:[{id,g,f,tipo}], llegadas:[{id,g,f,nombre,tipo,res,nota}]}. */
 const FBG_ID='cfg_fb_grupos';
-const FBG_TIPOS={barras_enc:{l:'Encuentro de Barras',i:'🙌',c:'#C9A84C'},consc_enc:{l:'Encuentro de Consciencia',i:'🌀',c:'#9B82D4'},barras_ses:{l:'Sesión de Barras',i:'✨',c:'#3DAA6A'}};
+const FBG_TIPOS={barras_enc:{l:'Encuentro de Barras',i:'🙌',c:'#C9A84C'},consc_enc:{l:'Encuentro de Consciencia',i:'🌀',c:'#9B82D4'},barras_ses:{l:'Sesión de Barras',i:'✨',c:'#3DAA6A'},aporte:{l:'Aporte sin promoción',i:'💡',c:'#5B9BD5'}};
 const FBG_RES={consulto:'Consultó',agendo:'Agendó',vino:'Vino / hizo la sesión'};
 /* Estado de la publicación en el grupo (pedido 03/12: a veces queda en revisión del admin del grupo). Sin estado = publicada (datos viejos). */
 const FBG_EST={publicada:{l:'Publicada',i:'✅',c:'#3DAA6A'},revision:{l:'En revisión',i:'⏳',c:'#D4863A'},rechazada:{l:'Rechazada',i:'⛔',c:'#C0392B'},borrada:{l:'La borraron',i:'🗑',c:'#888'}};
@@ -16719,12 +16854,31 @@ function _fbgLista(G,C,L){
     if(f.act==='rev'&&!_fbg.comentarios.some(c=>c.g===g.id&&_fbgEst(c)==='revision'))return false;
     if(f.act==='olv'&&!(g.unido&&(dias==null||dias>7)))return false;
     return true;});
-  const K={nombre:x=>_fbgNorm(x.g.nombre),miembros:x=>+x.g.miembros||0,total:x=>x.cg.length,ult:x=>x.ult||'',llegaron:x=>x.lg.length,conv:x=>x.cg.length?x.lg.length/x.cg.length:-1,prio:x=>({ALTA:3,MEDIA:2,BAJA:1}[_fbgPrio(x.g)]||0)};
+  const K={nombre:x=>_fbgNorm(x.g.nombre),miembros:x=>+x.g.miembros||0,total:x=>x.cg.length,ult:x=>x.ult||'',llegaron:x=>_fbgDeCod(x.cg.map(c=>c.cod)).v*1000+x.lg.length,conv:x=>{const k=x.cg.filter(c=>c.cod);return k.length?_fbgDeCod(k.map(c=>c.cod)).v/k.length:-1;},prio:x=>({ALTA:3,MEDIA:2,BAJA:1}[_fbgPrio(x.g)]||0)};
   const k=K[_fbgOrd.k]||K.miembros;
   A.sort((a,b)=>{const x=k(a),y=k(b);return (typeof x==='number'?x-y:String(x).localeCompare(String(y)))*_fbgOrd.d||_fbgNorm(a.g.nombre).localeCompare(_fbgNorm(b.g.nombre));});
   return A;
 }
 function _fbgOrdenar(k){_fbgOrd=_fbgOrd.k===k?{k,d:-_fbgOrd.d}:{k,d:k==='nombre'?1:-1};renderFbGrupos();}
+/* Medición automática (pedido 14/12): cada publicación tiene su código (c.cod = 'fbg_001') y su link propio ?o=fbg_001.
+   Las webs ya guardan ese origen en regalo_eventos; acá se cuentan visitas, toques en WhatsApp/Instagram y reservas.
+   Lo que llega de Facebook sin código (publicaciones viejas) se cuenta aparte. */
+const FBG_WEB={consc_enc:'https://conscienciaenbuzios.vercel.app/?o=',barras_enc:'https://www.juancruzconsciencia.lat/?o=',barras_ses:'https://www.juancruzconsciencia.lat/sesiones.html?o='};
+const _fbgTrk=(tipo,cod)=>(FBG_WEB[tipo]||FBG_WEB.consc_enc)+cod;
+const _fbgCodNuevo=()=>'fbg_'+String(_fbg.comentarios.reduce((m,c)=>Math.max(m,+((c.cod||'').match(/^fbg_(\d+)$/)||[])[1]||0),0)+1).padStart(3,'0');
+let _fbgEv=null;
+async function _fbgMedir(){
+  if(_fbgEv)return _fbgEv;
+  const out=[];
+  for(const pat of ['fbg\\_%','%facebook%'])for(let i=0;i<20000;i+=1000){
+    const {data,error}=await _sb.from('regalo_eventos').select('data').ilike('data->>origen',pat).order('created_at',{ascending:false}).range(i,i+999);
+    if(error){console.warn('medición grupos FB:',error);break;}
+    out.push(...(data||[]).map(x=>x.data));if((data||[]).length<1000)break;}
+  return _fbgEv=out;
+}
+const _fbgCuenta=ev=>({v:ev.filter(e=>e.tipo==='page_view').length,w:ev.filter(e=>e.tipo==='cons_whatsapp'||e.tipo==='cons_instagram'||e.tipo==='click_btn').length,r:ev.filter(e=>e.tipo==='turno_reservado').length});
+const _fbgDeCod=cods=>{const S=new Set(cods.filter(Boolean));return _fbgCuenta((_fbgEv||[]).filter(e=>S.has(String(e.origen).toLowerCase())));};
+function fbgCopiar(t){navigator.clipboard.writeText(t).then(()=>toast('✓ Link copiado'),()=>toast('No se pudo copiar','err'));}
 async function _fbgCargar(){
   if(_fbg)return _fbg;
   try{const {data}=await _sb.from('configuracion').select('data').eq('id',FBG_ID).maybeSingle();
@@ -16752,7 +16906,7 @@ function _fbgEnPer(f){
 async function renderFbGrupos(){
   const el=document.getElementById('estFbGrupos');if(!el)return;
   if(!_fbg)el.innerHTML='<div style="text-align:center;padding:30px;color:var(--muted);font-size:13px">Cargando grupos…</div>';
-  await _fbgCargar();
+  await _fbgCargar();await _fbgMedir();
   const E=_escTW,G=_fbg.grupos,C=_fbg.comentarios.filter(c=>_fbgEnPer(c.f)),L=_fbg.llegadas.filter(x=>_fbgEnPer(x.f));
   const card=(n,l,c)=>`<div class="card" style="padding:12px 14px;flex:1;min-width:130px"><div style="font-size:22px;font-weight:700;color:${c}">${n}</div><div style="font-size:11px;color:var(--muted)">${l}</div></div>`;
   const vinieron=L.filter(x=>x.res==='vino'||x.res==='agendo').length;
@@ -16791,8 +16945,8 @@ async function renderFbGrupos(){
       <td style="padding:8px 6px;white-space:nowrap">${tipos}</td>
       <td style="padding:8px 6px;text-align:center"><b>${cg.length}</b>${(()=>{const r=cg.filter(c=>_fbgEst(c)==='revision').length,x=cg.filter(c=>['rechazada','borrada'].includes(_fbgEst(c))).length;return r||x?`<div style="font-size:10px;white-space:nowrap">${r?`<span style="color:#D4863A" title="En revisión">⏳${r}</span> `:''}${x?`<span style="color:#C0392B" title="Rechazadas o borradas">⛔${x}</span>`:''}</div>`:'';})()}</td>
       <td style="padding:8px 6px;font-size:12px;color:${dias!=null&&dias>7?'#D4863A':'var(--muted)'}">${ult?(dias===0?'hoy':'hace '+dias+' d'):'—'}</td>
-      <td style="padding:8px 6px;text-align:center"><b style="color:#3DAA6A">${lg.length}</b> <button class="btn btn-s btn-sm" style="padding:2px 7px" title="Llegó una persona por este grupo" onclick="fbgLlegadaAbrir('${g.id}')">+🙋</button></td>
-      <td style="padding:8px 6px;text-align:center;font-size:12px">${cg.length?Math.round(lg.length/cg.length*100)+'%':'—'}</td>
+      <td style="padding:8px 6px;text-align:center">${(()=>{const m=_fbgDeCod(cg.map(c=>c.cod));return `<span title="Visitas a la web con el link propio de sus publicaciones">👁 <b style="color:#3DAA6A">${m.v}</b></span>${m.w||m.r?`<div style="font-size:10px;color:var(--muted)">💬 ${m.w} · 📅 ${m.r}</div>`:''}`;})()} <b title="Personas anotadas a mano">🙋 ${lg.length}</b> <button class="btn btn-s btn-sm" style="padding:2px 7px" title="Llegó una persona por este grupo" onclick="fbgLlegadaAbrir('${g.id}')">+🙋</button></td>
+      <td style="padding:8px 6px;text-align:center;font-size:12px">${(()=>{const k=cg.filter(c=>c.cod);return k.length?(_fbgDeCod(k.map(c=>c.cod)).v/k.length).toFixed(1):'—';})()}</td>
       <td style="padding:8px 6px;white-space:nowrap"><button class="btn btn-s btn-sm" onclick="_fbgAbierto=${abierto?'null':`'${g.id}'`};renderFbGrupos()">${abierto?'▲':'▼'} Ver</button> <button class="btn btn-s btn-sm" onclick="fbgGrupoEditar('${g.id}')">✏️</button></td></tr>
       ${abierto?`<tr><td colspan="8" style="padding:6px 10px 12px">${_fbgDetalle(g.id)}</td></tr>`:''}`;
   }).join('');
@@ -16805,14 +16959,15 @@ async function renderFbGrupos(){
       return `<div style="font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.4px;margin-bottom:4px">Mi red de grupos</div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px">${card(G.length,'👥 grupos cargados','#5B9BD5')}${card(U.length,'✓ grupos en los que estoy','#3DAA6A')}${card(totMiem?fmtN(totMiem):'—','🧑‍🤝‍🧑 personas en todos los grupos','#E07B5A')}${card(mU?fmtN(mU):'—','🧑‍🤝‍🧑 personas en los que estoy','#C9A84C')}</div>
       <div style="font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.4px;margin-bottom:4px">Actividad del período</div>`;})()}
-    ${hoyBox}${revBox}${(()=>{const rp=_fbgRepetidos();
+    ${hoyBox}${_fbgSeguir()}${revBox}${(()=>{const rp=_fbgRepetidos();
       const av=_fbgAviso?`<div class="card" style="padding:10px 14px;margin-bottom:10px;border:1px solid #5B9BD5;font-size:12.5px">${_fbgAviso} <button class="btn btn-s btn-sm" style="padding:0 7px;margin-left:6px" onclick="_fbgAviso='';renderFbGrupos()">✕</button></div>`:'';
       return av+(rp.length?`<div class="card" style="padding:10px 14px;margin-bottom:10px;border:1px solid #D4863A"><div style="font-weight:600;font-size:13px;margin-bottom:4px">⚠️ ${rp.length} grupo${rp.length===1?'':'s'} repetido${rp.length===1?'':'s'} (mismo link o mismo nombre)</div>${rp.map(a=>`<div style="font-size:12px;padding:2px 0">${a.map(g=>`<b>${E(g.nombre)}</b> <span style="color:var(--muted)">(${_fbg.comentarios.filter(c=>c.g===g.id).length} publ.)</span> <button class="btn btn-s btn-sm" style="padding:0 6px" title="Editar o borrar" onclick="fbgGrupoEditar('${g.id}')">✏️</button>`).join(' = ')}</div>`).join('')}<div style="font-size:11px;color:var(--muted);margin-top:4px">Borrá el que tenga menos publicaciones (✏️ → 🗑 Borrar grupo).</div></div>`:'');})()}
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">
-      ${card(C.length,'comentarios hechos','#5B9BD5')}${card(L.length,'personas que llegaron','#3DAA6A')}${card(vinieron,'agendaron o vinieron','#C9A84C')}${card(C.length?Math.round(L.length/C.length*100)+'%':'—','personas por comentario','#9B82D4')}
+      ${(()=>{const evP=(_fbgEv||[]).filter(e=>_fbgEnPer(e.fecha)),M=_fbgCuenta(evP),cc=_fbgCuenta(evP.filter(e=>/^fbg_/i.test(e.origen)));
+        return card(C.length,'publicaciones hechas','#5B9BD5')+card(M.v,'👁 visitas a la web desde Facebook'+(M.v?' ('+cc.v+' con link propio)':''),'#3DAA6A')+card(M.w,'💬 tocaron WhatsApp, Instagram o un botón','#9B82D4')+card(M.r,'📅 reservas online','#C9A84C')+card(L.length,'🙋 personas anotadas a mano'+(vinieron?' · '+vinieron+' agendaron o vinieron':''),'#E07B5A');})()}
     </div>
     <div style="margin-bottom:12px">${porTipo}</div>
-    <div style="font-size:12px;color:var(--muted);margin-bottom:8px">Tocá ${Object.values(FBG_TIPOS).map(t=>t.i+' '+t.l).join(' · ')} para sumar una publicación (con su link, para seguirla después en ▼ Ver). +🙋 cuando alguien te escribe o agenda diciendo que te vio en ese grupo.</div>
+    <div style="font-size:12px;color:var(--muted);margin-bottom:8px">Tocá ${Object.values(FBG_TIPOS).map(t=>t.i+' '+t.l).join(' · ')} para sumar una publicación (con su link, para seguirla después en ▼ Ver). 👁 se cuenta solo con el link propio de cada publicación. +🙋 cuando alguien te escribe directo diciendo que te vio en ese grupo.</div>
     ${(()=>{const sel=(k,ops,todo)=>`<select onchange="_fbgF.${k}=this.value;renderFbGrupos()" style="height:30px;font-size:12px;padding:0 6px;border-radius:6px;background:${_fbgF[k]?'rgba(201,168,76,.15)':'var(--card)'};color:var(--text);border:1px solid ${_fbgF[k]?'var(--gold)':'var(--border)'}"><option value="">${todo}</option>${ops.map(([v,l])=>`<option value="${v}" ${_fbgF[k]===v?'selected':''}>${l}</option>`).join('')}</select>`;
       const mF=LST.reduce((s,x)=>s+(+x.g.miembros||0),0);
       return `<div class="card" style="padding:8px 10px;margin-bottom:8px;display:flex;gap:6px;flex-wrap:wrap;align-items:center">
@@ -16827,7 +16982,7 @@ async function renderFbGrupos(){
       </div>`;})()}
     <div class="card" style="padding:6px;overflow-x:auto">
       <table style="width:100%;border-collapse:collapse;font-size:13px">
-        <thead><tr style="font-size:11px;color:var(--muted);text-align:left">${[['nombre','Grupo',''],['miembros','Miembros','right'],[null,'+1 publicación por tipo',''],['total','Total','center'],['ult','Último',''],['llegaron','Llegaron','center'],['conv','Conv.','center']].map(([k,l,al])=>k?`<th style="padding:6px;cursor:pointer;white-space:nowrap;${al?'text-align:'+al:''}" title="Ordenar" onclick="_fbgOrdenar('${k}')">${l} ${_fbgOrd.k===k?(_fbgOrd.d>0?'▲':'▼'):'<span style="opacity:.35">↕</span>'}</th>`:`<th style="padding:6px">${l}</th>`).join('')}<th></th></tr></thead>
+        <thead><tr style="font-size:11px;color:var(--muted);text-align:left">${[['nombre','Grupo',''],['miembros','Miembros','right'],[null,'+1 publicación por tipo',''],['total','Total','center'],['ult','Último',''],['llegaron','Llegaron','center'],['conv','Visitas x publ.','center']].map(([k,l,al])=>k?`<th style="padding:6px;cursor:pointer;white-space:nowrap;${al?'text-align:'+al:''}" title="Ordenar" onclick="_fbgOrdenar('${k}')">${l} ${_fbgOrd.k===k?(_fbgOrd.d>0?'▲':'▼'):'<span style="opacity:.35">↕</span>'}</th>`:`<th style="padding:6px">${l}</th>`).join('')}<th></th></tr></thead>
         <tbody>${filas||`<tr><td colspan="8" style="padding:20px;text-align:center;color:var(--muted)">${G.length?'Ningún grupo con esos filtros.':'Todavía no cargaste grupos. Sumá el primero abajo.'}</td></tr>`}</tbody>
       </table>
     </div>
@@ -16851,6 +17006,32 @@ async function renderFbGrupos(){
     </div>
     <div id="fbgLlegForm"></div>`;
 }
+/* 🙋 Seguimiento de personas que comentaron (pedido 14/12). Usa _fbg.llegadas con campos extra: perfil, hace (a qué se dedica / qué dijo), seg (estado), segF (último contacto), pub (link de la publicación). */
+const FBG_SEG={contestar:{l:'Falta contestar',i:'🔴',c:'#C0392B'},contestado:{l:'Contesté, espero',i:'🟡',c:'#C9A84C'},grupo:{l:'Está en WhatsApp',i:'🟢',c:'#3DAA6A'},vino:{l:'Vino / hizo sesión',i:'⭐',c:'#9B82D4'},cerrar:{l:'No seguir',i:'⚪',c:'#888'}};
+let _fbgSegF='activos',_fbgSegAb=false;
+function _fbgSeguir(){
+  const E=_escTW,T=_fbg.llegadas.filter(x=>x.seg);if(!T.length)return '';
+  const dias=x=>Math.round((new Date(_fbgHoy())-new Date(x.segF||x.f))/864e5),ord=Object.keys(FBG_SEG);
+  const n=k=>T.filter(x=>x.seg===k).length;
+  const A=T.filter(x=>_fbgSegF==='todos'||(_fbgSegF==='activos'?['contestar','contestado'].includes(x.seg):x.seg===_fbgSegF)).sort((a,b)=>ord.indexOf(a.seg)-ord.indexOf(b.seg)||dias(b)-dias(a));
+  const V=_fbgSegAb?A:A.slice(0,6);
+  const btn=(k,l)=>`<button class="tab-btn ${_fbgSegF===k?'active':''}" onclick="_fbgSegF='${k}';renderFbGrupos()">${l}</button>`;
+  return `<div class="card" style="padding:12px 14px;margin-bottom:12px;border:1px solid ${n('contestar')?'#C0392B':'#3DAA6A'}">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px"><b style="font-size:13.5px">🙋 Personas para seguir${n('contestar')?` · <span style="color:#C0392B">${n('contestar')} sin contestar</span>`:''}</b>
+      <span style="display:flex;gap:4px;flex-wrap:wrap">${btn('activos','Activas')}${ord.map(k=>btn(k,FBG_SEG[k].i+' '+n(k))).join('')}${btn('todos','Todas '+T.length)}</span></div>
+    ${V.map(x=>{const g=_fbg.grupos.find(y=>y.id===x.g),d=dias(x),st=FBG_SEG[x.seg]||FBG_SEG.contestar;
+      return `<div style="display:flex;gap:8px;align-items:center;font-size:12px;padding:5px 0;border-top:1px solid var(--border);flex-wrap:wrap">
+        <select onchange="fbgSeg('${x.id}',this.value)" style="height:26px;font-size:11.5px;border-radius:6px;background:var(--card);color:${st.c};border:1px solid ${st.c}">${ord.map(k=>`<option value="${k}" ${x.seg===k?'selected':''}>${FBG_SEG[k].i} ${FBG_SEG[k].l}</option>`).join('')}</select>
+        <div style="flex:1;min-width:200px"><b>${x.perfil?`<a href="${E(x.perfil)}" target="_blank" rel="noopener" style="color:inherit">${E(x.nombre)} ↗</a>`:E(x.nombre)}</b>${x.hace?' · '+E(x.hace):''}
+          <div style="font-size:11px;color:var(--muted)">${E(g?.nombre||'')} · comentó ${x.f.split('-').reverse().join('/')} · último contacto ${d===0?'hoy':'hace '+d+' d'}${x.nota?' · 📝 '+E(x.nota):''}</div></div>
+        ${x.pub?`<a href="${E(x.pub)}" target="_blank" rel="noopener" class="btn btn-s btn-sm" style="padding:1px 8px;text-decoration:none">💬 Contestar</a>`:''}
+        <button class="btn btn-s btn-sm" style="padding:1px 7px" title="Anotar" onclick="fbgSegNota('${x.id}')">📝</button>
+        <button class="btn btn-s btn-sm" style="padding:1px 7px" title="Hoy hablé con esta persona" onclick="fbgSegHoy('${x.id}')">✓ Hoy</button></div>`;}).join('')||'<div style="font-size:12px;color:var(--muted)">Nadie en este estado.</div>'}
+    ${A.length>6?`<button class="btn btn-s btn-sm" style="margin-top:6px" onclick="_fbgSegAb=!_fbgSegAb;renderFbGrupos()">${_fbgSegAb?'▲ Ver menos':'▼ Ver las '+A.length}</button>`:''}</div>`;
+}
+function fbgSeg(id,v){const x=_fbg.llegadas.find(y=>y.id===id);if(!x)return;x.seg=v;x.segF=_fbgHoy();if(v==='vino')x.res='vino';_fbgGuardar(FBG_SEG[v].i+' '+FBG_SEG[v].l);}
+function fbgSegHoy(id){const x=_fbg.llegadas.find(y=>y.id===id);if(!x)return;x.segF=_fbgHoy();if(x.seg==='contestar')x.seg='contestado';_fbgGuardar('✓ Contacto de hoy anotado');}
+function fbgSegNota(id){const x=_fbg.llegadas.find(y=>y.id===id);if(!x)return;const t=prompt('Nota sobre '+x.nombre,x.nota||'');if(t===null)return;x.nota=t.trim().slice(0,300);_fbgGuardar('✓ Nota guardada');}
 function _fbgDetalle(gid){
   const E=_escTW,ev=[..._fbg.comentarios.filter(c=>c.g===gid).map(c=>({...c,k:'c'})),..._fbg.llegadas.filter(x=>x.g===gid).map(x=>({...x,k:'l'}))].sort((a,b)=>b.f.localeCompare(a.f)).slice(0,40);
   if(!ev.length)return '<div style="font-size:12px;color:var(--muted)">Sin registros todavía.</div>';
@@ -16858,7 +17039,8 @@ function _fbgDetalle(gid){
     return `<div style="display:flex;gap:8px;align-items:center;font-size:12px;padding:3px 0">
       <span style="color:var(--muted);width:78px">${x.f.split('-').reverse().join('/')}</span>
       <span>${x.k==='c'?(()=>{const s=FBG_EST[_fbgEst(x)];return `<button class="btn btn-s btn-sm" style="padding:0 6px;border-color:${s.c};color:${s.c}" title="Tocá para cambiar el estado" onclick="fbgEstadoSig('${x.id}')">${s.i} ${s.l}</button>`;})()+' 💬 Publicación':'🙋 <b>'+E(x.nombre||'Persona')+'</b>'+(x.res?' · '+(FBG_RES[x.res]||''):'')}</span>
-      <span style="color:var(--muted)">${t.i} ${t.l}${x.nota?' · '+E(x.nota):''}</span>
+      <span style="color:var(--muted)">${t.i} ${t.l}${x.nota?' · '+E(x.nota):''}${x.k==='c'&&(x.reac!=null||x.com!=null)?` · <b title="Reacciones y comentarios en Facebook${x.revF?' al '+x.revF.split('-').reverse().join('/'):''}">👍 ${x.reac||0} · 🗨 ${x.com||0}</b>`:''}${x.k==='c'&&x.cod?(()=>{const m=_fbgDeCod([x.cod]);return ` · <b style="color:#3DAA6A" title="Desde el link propio de esta publicación">👁 ${m.v} visitas · 💬 ${m.w} · 📅 ${m.r}</b>`;})():''}${x.k==='c'&&x.revF?` · <span style="font-size:10px">revisada ${x.revF.split('-').reverse().slice(0,2).join('/')}</span>`:''}</span>
+      ${x.k==='c'&&x.cod?`<button class="btn btn-s btn-sm" style="padding:1px 7px" title="Link para poner en la publicación: mide quién entra" onclick="fbgCopiar('${_fbgTrk(x.tipo,x.cod)}')">📋 ${x.cod}</button>`:''}
       ${x.k==='c'&&x.link?`<a href="${E(x.link)}" target="_blank" rel="noopener" class="btn btn-s btn-sm" style="padding:1px 7px;text-decoration:none">🔗 Ver publicación</a>`:''}
       <span style="margin-left:auto;display:flex;gap:4px">${x.k==='c'?`<button class="btn btn-s btn-sm" style="padding:1px 6px" title="${x.link?'Editar link / nota':'Agregar link'}" onclick="fbgComentar(null,null,'${x.id}')">${x.link?'✏️':'+🔗'}</button>`:''}
       <button class="btn btn-s btn-sm" style="padding:1px 6px" onclick="fbgBorrarReg('${x.k}','${x.id}')">✕</button></span></div>`;}).join('');
@@ -16867,7 +17049,7 @@ function _fbgDetalle(gid){
 function fbgComentar(gid,tipo,cid){
   const c=cid?_fbg.comentarios.find(x=>x.id===cid):null;if(c){gid=c.g;tipo=c.tipo;}
   const g=_fbg.grupos.find(x=>x.id===gid),el=document.getElementById('fbgLlegForm');if(!el||!g)return;
-  const E=_escTW;
+  const E=_escTW,cod=c?.cod||_fbgCodNuevo();
   el.innerHTML=`<div class="card" style="padding:12px;margin-top:12px;border:1px solid #5B9BD5">
     <div style="font-weight:600;margin-bottom:8px">💬 ${c?'Editar publicación':'Publicación nueva'} en <b>${E(g.nombre)}</b></div>
     <div style="display:flex;gap:6px;flex-wrap:wrap">
@@ -16878,13 +17060,15 @@ function fbgComentar(gid,tipo,cid){
       <input class="fi" id="fbgCNota" placeholder="Nota / seguimiento (reacciones, respuestas…)" value="${E(c?.nota||'')}" style="flex:3;min-width:200px">
       <button class="btn btn-p btn-sm" onclick="fbgComentarGuardar('${gid}','${c?c.id:''}')">💾 Guardar</button>
       <button class="btn btn-s btn-sm" onclick="document.getElementById('fbgLlegForm').innerHTML=''">Cancelar</button>
-    </div></div>`;
+    </div>
+    <div style="font-size:12px;margin-top:8px;display:flex;gap:8px;align-items:center;flex-wrap:wrap">📏 Link para poner en la publicación (mide quién entra): <code id="fbgCTrk" data-cod="${cod}">${_fbgTrk(tipo,cod)}</code><button class="btn btn-s btn-sm" onclick="fbgCopiar(document.getElementById('fbgCTrk').textContent)">📋 Copiar</button></div></div>`;
+  document.getElementById('fbgCTipo').addEventListener('change',e=>{const x=document.getElementById('fbgCTrk');x.textContent=_fbgTrk(e.target.value,x.dataset.cod);});
   el.scrollIntoView({behavior:'smooth',block:'center'});document.getElementById('fbgCLink').focus();
 }
 function fbgComentarGuardar(gid,cid){
   const v=id=>document.getElementById(id).value.trim();
   let link=v('fbgCLink');if(link&&!/^https?:\/\//i.test(link))link='https://'+link;
-  const datos={f:v('fbgCF')||_fbgHoy(),tipo:v('fbgCTipo'),link,nota:v('fbgCNota'),estado:v('fbgCEst')||'publicada'};
+  const datos={f:v('fbgCF')||_fbgHoy(),tipo:v('fbgCTipo'),link,nota:v('fbgCNota'),estado:v('fbgCEst')||'publicada',cod:document.getElementById('fbgCTrk').dataset.cod};
   const c=cid?_fbg.comentarios.find(x=>x.id===cid):null;
   if(c)Object.assign(c,datos);else _fbg.comentarios.push({id:_fbgId('fc'),g:gid,...datos});
   const g=_fbg.grupos.find(x=>x.id===gid);_fbgAbierto=gid;
@@ -16919,7 +17103,7 @@ function fbgLlegadaAbrir(gid){
 }
 function fbgLlegadaGuardar(gid){
   const v=id=>document.getElementById(id).value.trim();
-  _fbg.llegadas.push({id:_fbgId('fl'),g:gid,f:v('fbgLF')||_fbgHoy(),nombre:v('fbgLNom'),tipo:v('fbgLTipo'),res:v('fbgLRes'),nota:v('fbgLNota')});
+  _fbg.llegadas.push({id:_fbgId('fl'),g:gid,f:v('fbgLF')||_fbgHoy(),nombre:v('fbgLNom'),tipo:v('fbgLTipo'),res:v('fbgLRes'),nota:v('fbgLNota'),seg:v('fbgLRes')==='vino'?'vino':'contestado',segF:v('fbgLF')||_fbgHoy()});
   _fbgGuardar('🙋 Persona registrada');
 }
 function fbgGrupoEditar(gid){
@@ -17508,12 +17692,13 @@ async function _qrDibujar(canvas,texto,px,margen=4,color='#1B1712'){
    turnos de los últimos 120 días vinculados al aliado (data.aliado = código de su landing, data.trae aliado,
    data.espacio, o espacio de la clase) y % de comisión de Agenda → 💸 Comisiones (cfg_comisiones). */
 const _ACT_TASAS={ses_trae:20,ses_esp:20,cla_trae:10,cla_esp:10};
-const _ACT_PRECIO={barras:['R$',200],proceso_cuerpos:['R$',300],clase_barras:['USD',330]};
+const _ACT_PRECIO={barras:['R$',300],proceso_cuerpos:['R$',400],clase_barras:['USD',330]};
+const _ACT_PRECIO_ANTES={barras:['R$',200],proceso_cuerpos:['R$',300]},_ACT_PRECIO_DESDE='2026-12-15'; // reservas hechas antes del aumento
 let _aliActDatos=null;
 async function _aliActCargar(){
   const desde=new Date(Date.now()-120*864e5).toISOString().slice(0,10),desde30=new Date(Date.now()-30*864e5).toISOString();
   const [t,c,cf,ev]=await Promise.all([
-    _sb.from('turnos').select('id,fecha,hora,servicio,estado,data').gte('fecha',desde).neq('estado','cancelado').neq('servicio','bloqueo'),
+    _sb.from('turnos').select('id,created_at,fecha,hora,servicio,estado,data').gte('fecha',desde).neq('estado','cancelado').neq('servicio','bloqueo'),
     _sb.from('clase_fechas').select('id,data'),
     _sb.from('configuracion').select('data').eq('id','cfg_comisiones').maybeSingle(),
     _sb.from('regalo_eventos').select('data,created_at').filter('data->>pagina','eq','aliado').gte('created_at',desde30).limit(10000)
@@ -17532,7 +17717,7 @@ function _aliActCalc(a){
     const esp=espObj?.id===a.id;
     if(!trae&&!esp)return;
     const hecho=t.estado==='realizado'||((t.estado==='confirmado'||t.estado==='inscripto')&&t.fecha<=hoy);
-    const [m,base]=d.precio!=null&&d.precio!==''?[d.moneda||(clase?'USD':'R$'),+d.precio]:(d.pack==='mes_energetico'?['R$',700]:(_ACT_PRECIO[t.servicio]||['R$',0]));
+    const [m,base]=d.precio!=null&&d.precio!==''?[d.moneda||(clase?'USD':'R$'),+d.precio]:(d.pack==='mes_energetico'?['R$',t.created_at&&t.created_at.slice(0,10)<_ACT_PRECIO_DESDE?700:1000]:((t.created_at&&t.created_at.slice(0,10)<_ACT_PRECIO_DESDE&&_ACT_PRECIO_ANTES[t.servicio])||_ACT_PRECIO[t.servicio]||['R$',0]));
     if(trae){r.res++;if((t.fecha||'').slice(0,7)===mes)r.resMes++;if(hecho)r.hechas++;
       const v=base*(+(clase?D.tasas.cla_trae:D.tasas.ses_trae)||0)/100;if(hecho)sum(d.com_pag_trae?r.pagado:r.pend,m,v);}
     if(esp){r.esp++;const v=base*(+(clase?D.tasas.cla_esp:D.tasas.ses_esp)||0)/100;if(hecho)sum(d.com_pag_esp?r.pagado:r.pend,m,v);}
@@ -17802,7 +17987,7 @@ const FJ_PASOS=[
   {n:7,t:'Multiplica',ico:'🌱',yo:'- Reseñas, testimonios y contenido con la comunidad\n- Alumnos que coordinan intercambios cuando no estoy\n- Aliados que derivan a la clase',sis:'- Metas de la temporada actualizadas\n- Seres con su historial completo',ir:[['💫 Seres','seres'],['📈 Metas','metas']]}
 ];
 const FJ_RUTINA=[
-  {t:'Cada día',ico:'☀️',x:'- 6:30 · leer el resumen de Telegram (turnos, clases, encuentros, guías, aliados, redes)\n- Mañana · sesiones (hasta 3)\n- Responder el mismo día las guías pedidas y los mensajes\n- 3 publicaciones en Instagram y 3 en TikTok\n- Visitar 1–2 aliados: anotar el estado y lo que les mandaste (📨) en Aliados\n- Publicar en grupos de Facebook hasta llegar a la meta del día (encuentros de Barras, de Consciencia o sesiones), cargarlo en Estrategia → 👥 Grupos FB y revisar las ⏳ en revisión'},
+  {t:'Cada día',ico:'☀️',x:'- 6:30 · leer el resumen de Telegram (turnos, clases, encuentros, guías, aliados, redes)\n- Mañana · sesiones (hasta 3)\n- Responder el mismo día las guías pedidas y los mensajes\n- 3 publicaciones en Instagram y 3 en TikTok\n- 🙋 Contestar los comentarios de los grupos de Facebook: 👥 Grupos FB → Personas para seguir (primero las 🔴, después 1 o 2 de las 🟡 que llevan más tiempo)\n- Visitar 1–2 aliados: anotar el estado y lo que les mandaste (📨) en Aliados\n- 5:30 · 🤖 Rutina de grupos de Facebook (la hace Claude): hasta 10 publicaciones (3 Consciencia · 3 encuentros de Barras · 3 sesiones · 1 libre) y hasta 10 ingresos a grupos nuevos; queda cargado en Estrategia → 👥 Grupos FB. Necesita la PC prendida, Claude Code abierto y Chrome con Facebook y el admin iniciados\n- Si la rutina no corrió: escribirle a Claude «tanda de hoy»\n- Responder los comentarios de los grupos, sumar +🙋 a quien llegó por ahí y revisar las ⏳ en revisión'},
   {t:'Cada 3 días',ico:'⭐',x:'- Abrir las reseñas de Google Maps (Accesos rápidos → Reseñas de Google)\n- Responder las nuevas y agradecer\n- Cargar el número en la meta (⭐ Actualizar): la meta es pasar las +100\n- Pedir la reseña al terminar cada sesión (botón en Sesiones: manda tu link de Google Maps por WhatsApp)\n- Las reseñas nuevas, a la web: así la landing se mantiene activa'},
   {t:'Cada semana',ico:'📆',x:'- Planificar el contenido de la semana en el Planificador\n- Encuentro de Consciencia → cargar participantes\n- Decisión semanal de flyers: mover, redistribuir o enfocar según el panel\n- Seguimiento de los aliados «en conversación»\n- Lives en TikTok / Instagram → al terminar, cargar los números en Estrategia → 🔴 Lives'},
   {t:'Cada 21 días',ico:'🔁',x:'- Intercambio de Barras → cargar participantes\n- Invitar a los alumnos nuevos'},
