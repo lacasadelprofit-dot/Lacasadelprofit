@@ -3119,6 +3119,11 @@ function renderDash(){
   // personales = las facilita Juan Cruz · generadas = las facilita otra persona del equipo
   const braPers=sesBra.filter(s=>s.facilitador===FAC_ADMIN).length;
   const braGen=sesBra.length-braPers;
+  // sesiones de otros facilitadores en los encuentros de Barras (no están en Sesiones; los encuentros son en Búzios): las generó JC
+  const encL=window._visExtraL||[];
+  const encTot=encL.reduce((a,x)=>a+x.n,0),encYr=encL.filter(x=>String(x.fecha).startsWith(String(yr))).reduce((a,x)=>a+x.n,0);
+  const persYr=servSes.filter(s=>new Date(s.fecha).getFullYear()===yr&&s.facilitador===FAC_ADMIN).length;
+  const genYr=thisYr-persYr+encYr;
 
   // Revenue split (incluye todas las sesiones para facturación)
   const revARS=sessions.filter(s=>(s.moneda||'ARS')==='ARS').reduce((a,s)=>a+(s.montoPagado!=null?s.montoPagado:s.monto||0),0);
@@ -3175,11 +3180,11 @@ function renderDash(){
   }).length;
 
   document.getElementById('dKPIs').innerHTML=`
-    <div class="kc go"><div class="ki">✨</div><div class="kl">Sesiones Experimentales</div><div class="kv">${tot.toLocaleString('es-AR')}</div><div class="ks">Total desde el inicio</div></div>
-    <div class="kc gr"><div class="ki">🌴</div><div class="kl">Sesiones en Brasil</div><div class="kv">${sesBra.length.toLocaleString('es-AR')}</div><div class="ks">Personales: ${braPers} · Generadas: ${braGen}</div></div>
+    <div class="kc go"><div class="ki">✨</div><div class="kl">Sesiones Experimentales</div><div class="kv">${(tot+encTot).toLocaleString('es-AR')}</div><div class="ks">Total desde el inicio${encTot?` · ${encTot} en encuentros`:''}</div></div>
+    <div class="kc gr" title="Generadas: ${braGen} de otros facilitadores · ${encTot} en encuentros de Barras"><div class="ki">🌴</div><div class="kl">Sesiones en Brasil</div><div class="kv">${(sesBra.length+encTot).toLocaleString('es-AR')}</div><div class="ks">Personales: ${braPers} · Generadas: ${braGen+encTot}</div></div>
     <div class="kc pu"><div class="ki">💫</div><div class="kl">Seres Atendidos</div><div class="kv">${totSeres}</div><div class="ks">Activos ${yr}: ${activeSerNamesYr.size} · Este mes: ${activeSerNamesMo.size}</div></div>
     <div class="kc or"><div class="ki">⭐</div><div class="kl">1° Vez</div><div class="kv">${pvTot}</div><div class="ks">Primeras veces en la herramienta</div></div>
-    <div class="kc bl"><div class="ki">🌟</div><div class="kl">Sesiones ${yr}</div><div class="kv">${thisYr}</div><div class="ks">Promedio: ${Math.round(thisYr/Math.max(1,mo))} por mes</div></div>
+    <div class="kc bl"><div class="ki">🌟</div><div class="kl">Sesiones ${yr}</div><div class="kv">${thisYr+encYr}</div><div class="ks">Personales: ${persYr} · Generadas: ${genYr}</div><div class="ks" style="opacity:.75">Promedio: ${Math.round((thisYr+encYr)/Math.max(1,mo))} por mes</div></div>
     <div class="kc gr"><div class="ki">📆</div><div class="kl">Este Mes</div><div class="kv">${thisMo}</div><div class="kch ${chg>=0?'up':'dn'}" title="${lastMo} sesiones del 1 al ${diaHoy} de ${MNc[lm-1]}">${lastMo===0?(thisMo>0?'↑ '+thisMo+' más':'= igual'):(chg>=0?'↑':'↓')+' '+Math.abs(chg)+'%'} vs 1–${diaHoy} ${MNc[lm-1]}</div></div>`;
 
   renderNuevosProspectos();
@@ -3273,8 +3278,11 @@ function renderNuevosProspectos(){
 let _visExtra=null,_visTot=0;
 async function _visCargarExtra(){
   try{const {data,error}=await _sb.from('encuentros').select('id,data');if(error)return;
-    const ids=new Set((data||[]).map(r=>r.id));_visExtra=(data||[]).filter(r=>r.data?.tipo==='barras_parejas'&&ids.has(r.data.enc)).reduce((t,r)=>t+_biMillon(r.data),0);
-    if(_visExtra&&document.getElementById('visionTimeline'))renderVision(_visTot);}catch(e){}
+    const ids=new Set((data||[]).map(r=>r.id));
+    window._visExtraL=(data||[]).filter(r=>r.data?.tipo==='barras_parejas'&&ids.has(r.data.enc)).map(r=>({fecha:r.data.fecha||'',n:_biMillon(r.data)}));
+    _visExtra=window._visExtraL.reduce((t,x)=>t+x.n,0);
+    if(_visExtra&&typeof curSec!=='undefined'&&curSec==='dashboard')renderDash();  // las tarjetas también suman los encuentros
+    else if(_visExtra&&document.getElementById('visionTimeline'))renderVision(_visTot);}catch(e){}
 }
 function renderVision(base){
   _visTot=base;if(_visExtra===null){_visExtra=0;_visCargarExtra();}
