@@ -16712,8 +16712,9 @@ async function _estCalcAuto(){ // siempre relee la base (antes quedaba el primer
   let sesOtros=(typeof sessions!=='undefined'?sessions:[]).filter(s=>s.fecha>='2026-06-24'&&s.fecha<=hoy&&(s.estado||'Completado')==='Completado').length-ses,enEnc=0;
   const esOnline=x=>String(x?.modalidad||'').toLowerCase()==='online';
   let online=(typeof sessions!=='undefined'?sessions:[]).filter(s=>s.fecha>='2026-06-24'&&s.fecha<=hoy&&(s.estado||'Completado')==='Completado'&&esOnline(s)).length;
+  let onlineYo=(typeof sessions!=='undefined'?sessions:[]).filter(s=>s.fecha>='2026-06-24'&&s.fecha<=hoy&&(s.estado||'Completado')==='Completado'&&esOnline(s)&&s.facilitador===FAC_ADMIN).length;
   let sesBase=ses;try{const {data,error}=await _sb.from('sessions').select('data').gte('data->>fecha','2026-06-24').lte('data->>fecha',hoy);
-    if(!error&&data){const C=data.filter(x=>(x.data?.estado||'Completado')==='Completado');sesBase=C.filter(x=>x.data?.facilitador===FAC_ADMIN).length;sesOtros=C.length-sesBase;online=C.filter(x=>esOnline(x.data)).length;}}catch(e){}
+    if(!error&&data){const C=data.filter(x=>(x.data?.estado||'Completado')==='Completado');sesBase=C.filter(x=>x.data?.facilitador===FAC_ADMIN).length;sesOtros=C.length-sesBase;online=C.filter(x=>esOnline(x.data)).length;onlineYo=C.filter(x=>esOnline(x.data)&&x.data?.facilitador===FAC_ADMIN).length;}}catch(e){}
   let barras=0,consc=0,nB=0,nC=0,nPares=0,okEnc=true;
   try{const {data,error}=await _sb.from('encuentros').select('id,data');if(error)okEnc=false;
     const idsE=new Set((data||[]).map(r=>r.id));
@@ -16733,7 +16734,7 @@ async function _estCalcAuto(){ // siempre relee la base (antes quedaba el primer
   const pedidas=(typeof sessions!=='undefined'?sessions:[]).filter(s=>s.resenaPedida&&s.resenaPedida>='2026-06-24').length;
   const d=new Date();_estMetasHora=String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0')+(okEnc&&okCla?'':' · ⚠️ parte no se pudo leer');
   // si algo no se pudo leer va null: se mantiene el número anterior en vez de mostrar 0
-  _estMetasAuto={sesOtros,enEnc,online,sesiones:sesBase,intercambios:okEnc?barras:null,consciencia:okEnc?consc:null,aliados,nB,nC,nPares,pedidas,clases_g:okCla?cg:null,clases_p:okCla?cp:null,alumnos:okCla?alumnos:null};
+  _estMetasAuto={sesOtros,enEnc,online,onlineYo,sesiones:sesBase,intercambios:okEnc?barras:null,consciencia:okEnc?consc:null,aliados,nB,nC,nPares,pedidas,clases_g:okCla?cg:null,clases_p:okCla?cp:null,alumnos:okCla?alumnos:null};
   return _estMetasAuto;
 }
 const _estE=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -16812,13 +16813,15 @@ async function renderMktEstrategia(){
 document.addEventListener('visibilitychange',()=>{const v=document.getElementById('estVision');if(!document.hidden&&!_estEditando&&_estSub==='vision'&&v&&v.offsetParent&&v.innerHTML)renderMktEstrategia();});
 /* total de sesiones: las que di + las que generé uniendo personas (pedido 14/12) */
 function _estTotalSes(a){
-  const gen=a.sesOtros+a.enEnc,tot=a.sesiones+gen,onl=+a.online||0,totBr=tot-onl,pc=tot?a.sesiones/tot*100:0,n=x=>x.toLocaleString('es-AR');
+  // pedido 16/12: las 3 columnas cuentan solo presenciales (en Brasil), igual que el Dashboard; las online suman al millón igual
+  const onl=+a.online||0,onlYo=Math.min(+a.onlineYo||0,onl),onlOtros=onl-onlYo;
+  const yo=a.sesiones-onlYo,otrosPres=Math.max(0,a.sesOtros-onlOtros),gen=otrosPres+a.enEnc,totBr=yo+gen,tot=totBr,pc=tot?yo/tot*100:0,n=x=>x.toLocaleString('es-AR');
   const col=(ico,l,v,s,c)=>`<div style="flex:1;min-width:150px"><div style="font-size:11.5px;font-weight:700;color:var(--muted)">${ico} ${l}</div><div style="font-size:30px;font-weight:800;line-height:1.2;color:${c}">${n(v)}</div><div style="font-size:11px;color:var(--muted)">${s}</div></div>`;
   return `<div id="estTotalSes" style="background:var(--card2);border:1px solid var(--gold);border-radius:12px;padding:14px 16px;margin-bottom:12px">
     <div style="display:flex;gap:16px;flex-wrap:wrap;align-items:flex-start">
       ${col('🌍','Sesiones en total en Brasil',totBr,`presenciales desde el 24/6, cuando llegué${onl?` · sin ${n(onl)} online (esas suman al millón igual)`:''}`,'var(--gl)')}
-      ${col('✨','Las que di yo',a.sesiones,'de la pestaña Sesiones','var(--text)')}
-      ${col('🤝','Las que generé uniendo personas',gen,`${n(a.sesOtros)} de otros facilitadores en Sesiones · ${n(a.enEnc)} en encuentros de Barras`,'var(--green)')}
+      ${col('✨','Las que di yo',yo,'de la pestaña Sesiones'+(onlYo?` · sin ${n(onlYo)} online`:''),'var(--text)')}
+      ${col('🤝','Las que generé uniendo personas',gen,`${n(otrosPres)} de otros facilitadores en Sesiones · ${n(a.enEnc)} en encuentros de Barras${onlOtros?` · sin ${n(onlOtros)} online`:''}`,'var(--green)')}
     </div>
     <div style="display:flex;height:8px;border-radius:4px;overflow:hidden;margin-top:12px;background:var(--card)"><div style="width:${pc}%;background:var(--gold)"></div><div style="width:${tot?100-pc:0}%;background:var(--green)"></div></div>
   </div>`;
