@@ -212,6 +212,7 @@ select.fi:focus{border-color:var(--gold);}
 html{background:#06060A;}
 body{background:transparent!important;}
 #loginScreen{position:relative;z-index:2;}
+body.sin-fondo #bgCvs{display:none;}  /* la flor de la vida solo se ve en el Dashboard (16/12) */
 #app{position:relative!important;z-index:1;}
 .kc,.cc,.tc,.fc,.hc{background:rgba(14,13,20,.58)!important;border:1px solid rgba(201,168,76,.18)!important;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);}
 .kc:hover{box-shadow:0 0 22px rgba(201,168,76,.07);}
@@ -351,10 +352,10 @@ th{background:rgba(28,26,46,.88)!important;}
     <div class="ni" style="display:none" onclick="nav('biblioteca',this)"><span class="ico">📖</span><span>Biblioteca</span></div>
     <div class="ni" onclick="nav('facturacion',this)"><span class="ico">💰</span><span>Finanzas</span></div>
     <div class="nl">Comunicación</div>
-    <div class="ni" id="niMarketing" onclick="irMkt('contenido')"><span class="ico">📣</span><span>Marketing</span><span id="crmBadge" title="Prospectos nuevos en el CRM" style="display:none;background:#E05555;color:#fff;font-size:9px;font-weight:800;padding:1px 5px;border-radius:20px;margin-left:auto;line-height:16px;min-width:16px;text-align:center;"></span></div>
-    <!-- Contenido y CRM ahora viven dentro de Marketing (pestañas). Se dejan ocultos porque otras funciones los buscan. -->
+    <div class="ni" id="niMarketing" onclick="irMkt('contenido')"><span class="ico">📣</span><span>Marketing</span></div>
+    <div class="ni" id="niCRM" onclick="nav('crm',this)"><span class="ico">👥</span><span>CRM</span><span id="crmBadge" title="Prospectos nuevos en el CRM" style="display:none;background:#E05555;color:#fff;font-size:9px;font-weight:800;padding:1px 5px;border-radius:20px;margin-left:auto;line-height:16px;min-width:16px;text-align:center;"></span></div>
+    <!-- Contenido vive dentro de Marketing (pestaña). Se deja oculto porque otras funciones lo buscan. CRM es ítem propio desde 16/12. -->
     <div class="ni" style="display:none" onclick="nav('contenido',this)"><span class="ico">📱</span><span>Contenido</span></div>
-    <div class="ni" style="display:none" onclick="nav('crm',this)"><span class="ico">👥</span><span>CRM</span></div>
     <div class="ni" onclick="nav('encuentros',this)"><span class="ico">🤝</span><span>Encuentros</span></div>
     <div class="nl">Portales</div>
     <div class="ni" id="niAccesos" onclick="nav('accesos',this)"><span class="ico">🔗</span><span>Accesos Rápidos</span></div>
@@ -814,7 +815,6 @@ th{background:rgba(28,26,46,.88)!important;}
       <button class="tab-btn" id="mktTabResenas" onclick="setMktTab('resenas')">⭐ Reseñas</button>
       <button class="tab-btn" id="mktTabStats" onclick="setMktTab('stats')">📊 Stats Landing</button>
       <button class="tab-btn" id="mktTabImpr" onclick="setMktTab('impr')">🖨️ Imprimibles</button>
-      <button class="tab-btn" onclick="irMkt('crm')">👥 CRM<span class="mkt-crm-badge"></span></button>
      </div>
      <div id="mktResumen"></div>
      <div id="mktEstrategia" style="display:none"></div>
@@ -851,7 +851,6 @@ th{background:rgba(28,26,46,.88)!important;}
     </div>
 
     <div id="sec-crm" class="sec">
-      <div class="tab-bar mkt-bar-copia" data-activa="crm" style="margin-bottom:18px"></div>
       <div id="crmGuias"></div>
       <div id="crmContainer"></div>
     </div>
@@ -2967,7 +2966,7 @@ function closeSidebar(){
 const PROG_LIST=['Mes Energético','Despertando la Consciencia','La Cascada','Viajando al 2° Nivel','Transformación Personal','Infinito al Cuadrado'];
 const PROG_COL={'Mes Energético':'#C9A84C','Despertando la Consciencia':'#8B5CF6','La Cascada':'#3B82F6','Viajando al 2° Nivel':'#10B981','Transformación Personal':'#EC4899','Infinito al Cuadrado':'#F97316'};
 const PROG_ICO={'Mes Energético':'🌙','Despertando la Consciencia':'🌅','La Cascada':'🌊','Viajando al 2° Nivel':'🚀','Transformación Personal':'🦋','Infinito al Cuadrado':'♾️'};
-const TITLES={encuentros:'🤝 Encuentros',dashboard:'🏠 Dashboard',sesiones:'✨ Sesiones',calendario:'📅 Agenda',facturacion:'💰 Finanzas',facilitadores:'🙋 Facilitadores',seres:'💫 Seres',herramientas:'🔮 Herramientas',practicas:'🌿 Herramientas',programas:'📚 Programas',biblioteca:'🌿 Herramientas · 📖 Biblioteca',fidelidad:'📣 Marketing · 🧭 Estrategia · 💛 Ruleta de fidelidad',journey:'🗺️ Journey',marketing:'📣 Marketing',contenido:'📣 Marketing · 📱 Redes sociales',crm:'📣 Marketing · 👥 CRM',profit:'🧠 Profit IA',accesos:'🔗 Accesos Rápidos'};
+const TITLES={encuentros:'🤝 Encuentros',dashboard:'🏠 Dashboard',sesiones:'✨ Sesiones',calendario:'📅 Agenda',facturacion:'💰 Finanzas',facilitadores:'🙋 Facilitadores',seres:'💫 Seres',herramientas:'🔮 Herramientas',practicas:'🌿 Herramientas',programas:'📚 Programas',biblioteca:'🌿 Herramientas · 📖 Biblioteca',fidelidad:'📣 Marketing · 🧭 Estrategia · 💛 Ruleta de fidelidad',journey:'🗺️ Journey',marketing:'📣 Marketing',contenido:'📣 Marketing · 📱 Redes sociales',crm:'👥 CRM',profit:'🧠 Profit IA',accesos:'🔗 Accesos Rápidos'};
 const BTNS={
   encuentros:"<button class=\"btn btn-p\" onclick=\"abrirEnc(null)\">+ Nuevo encuentro</button>",
   dashboard:"<button class=\"btn btn-p\" onclick=\"openModal('ses')\">+ Nueva Sesión</button>",
@@ -2995,7 +2994,7 @@ function nav(name,el){
   document.getElementById('sec-'+name).classList.add('active');
   if(el)el.classList.add('active');
   // Contenido y CRM son pestañas de Marketing: se marca Marketing en el menú y se dibuja la barra de pestañas
-  if(name==='contenido'||name==='crm'){
+  if(name==='contenido'){
     document.querySelectorAll('.ni').forEach(n=>n.classList.remove('active'));
     document.getElementById('niMarketing')?.classList.add('active');
     _mktPintarCopias(name);
@@ -3012,6 +3011,8 @@ function nav(name,el){
     }).join('');
   }
   curSec=name;
+  document.body.classList.toggle('sin-fondo',name!=='dashboard');
+  if(name==='dashboard'&&window._bgRedibujar)window._bgRedibujar();
   document.getElementById('pgTitle').textContent=TITLES[name]||name;
   document.getElementById('pgActs').innerHTML=BTNS[name]||'';
   const fn={encuentros:renderEnc,dashboard:renderDash,sesiones:renderSes,calendario:renderCal,facturacion:renderFin,facilitadores:renderFacs,seres:renderSeres,herramientas:renderHerr,practicas:renderPracticas,programas:renderProg,biblioteca:renderBiblioteca,fidelidad:renderFidelidad,journey:renderJourneyAdmin,marketing:renderMkt,contenido:renderContenido,crm:renderCRM,profit:renderProfit};
@@ -3105,9 +3106,19 @@ function renderDash(){
   const tot=servSes.length;
   const thisMo=servSes.filter(s=>s.fecha&&s.fecha.startsWith(mesStr)).length;
   const thisYr=servSes.filter(s=>new Date(s.fecha).getFullYear()===yr).length;
-  const lastMo=servSes.filter(s=>s.fecha&&s.fecha.startsWith(lmStr)).length;
+  // mes anterior hasta el mismo día (ej: 1-16 nov contra 1-16 dic), así no compara medio mes con un mes entero
+  const diaHoy=now.getDate();
+  const lastMo=servSes.filter(s=>s.fecha&&s.fecha.startsWith(lmStr)&&+s.fecha.slice(8,10)<=diaHoy).length;
+  const MNc=['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'];
   const chg=lastMo>0?Math.round((thisMo-lastMo)/lastMo*100):0;
   const pvTot=servSes.filter(s=>s.primeraVez).length;
+  // Sesiones facilitadas en Brasil (país Brasil o ciudad Búzios), mismo criterio que Estadísticas
+  const _saB=t=>String(t||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
+  const enBuzD=s=>_saB(s.ciudad).includes('buzios');
+  const sesBra=servSes.filter(s=>['brasil','brazil'].includes(_saB(s.pais))||enBuzD(s));
+  // personales = las facilita Juan Cruz · generadas = las facilita otra persona del equipo
+  const braPers=sesBra.filter(s=>s.facilitador===FAC_ADMIN).length;
+  const braGen=sesBra.length-braPers;
 
   // Revenue split (incluye todas las sesiones para facturación)
   const revARS=sessions.filter(s=>(s.moneda||'ARS')==='ARS').reduce((a,s)=>a+(s.montoPagado!=null?s.montoPagado:s.monto||0),0);
@@ -3165,15 +3176,11 @@ function renderDash(){
 
   document.getElementById('dKPIs').innerHTML=`
     <div class="kc go"><div class="ki">✨</div><div class="kl">Sesiones Experimentales</div><div class="kv">${tot.toLocaleString('es-AR')}</div><div class="ks">Total desde el inicio</div></div>
+    <div class="kc gr"><div class="ki">🌴</div><div class="kl">Sesiones en Brasil</div><div class="kv">${sesBra.length.toLocaleString('es-AR')}</div><div class="ks">Personales: ${braPers} · Generadas: ${braGen}</div></div>
     <div class="kc pu"><div class="ki">💫</div><div class="kl">Seres Atendidos</div><div class="kv">${totSeres}</div><div class="ks">Activos ${yr}: ${activeSerNamesYr.size} · Este mes: ${activeSerNamesMo.size}</div></div>
     <div class="kc or"><div class="ki">⭐</div><div class="kl">1° Vez</div><div class="kv">${pvTot}</div><div class="ks">Primeras veces en la herramienta</div></div>
     <div class="kc bl"><div class="ki">🌟</div><div class="kl">Sesiones ${yr}</div><div class="kv">${thisYr}</div><div class="ks">Promedio: ${Math.round(thisYr/Math.max(1,mo))} por mes</div></div>
-    <div class="kc gr"><div class="ki">📆</div><div class="kl">Este Mes</div><div class="kv">${thisMo}</div><div class="kch ${chg>=0?'up':'dn'}">${chg>=0?'↑':'↓'} ${Math.abs(chg)}% vs mes anterior</div></div>
-    <div class="kc tl"><div class="ki">🎁</div><div class="kl">Regalos</div><div class="kv" id="dRegalosCount">...</div><div class="ks">Descargas totales</div></div>`;
-  _sb.from('regalo_eventos').select('id',{count:'exact',head:true}).then(({count})=>{
-    const el=document.getElementById('dRegalosCount');
-    if(el) el.textContent=(count||0).toLocaleString('es-AR');
-  });
+    <div class="kc gr"><div class="ki">📆</div><div class="kl">Este Mes</div><div class="kv">${thisMo}</div><div class="kch ${chg>=0?'up':'dn'}" title="${lastMo} sesiones del 1 al ${diaHoy} de ${MNc[lm-1]}">${lastMo===0?(thisMo>0?'↑ '+thisMo+' más':'= igual'):(chg>=0?'↑':'↓')+' '+Math.abs(chg)+'%'} vs 1–${diaHoy} ${MNc[lm-1]}</div></div>`;
 
   renderNuevosProspectos();
   updateCrmBadge();
@@ -3566,7 +3573,7 @@ function renderPVCard(){
         ${top.map(([tipo,cnt])=>`
           <div style="background:var(--card2);border-radius:9px;padding:10px;text-align:center;border:1px solid #1E1C10">
             <div style="font-size:20px;font-weight:800;color:var(--gl)">${cnt}</div>
-            <div class="bdg ${bc(tipo)}" style="margin-top:4px;font-size:10px">${tipo.split(' ').slice(0,2).join(' ')}</div>
+            <div class="bdg ${bc(tipo)}" style="margin-top:4px;font-size:10px;white-space:normal;line-height:1.3">${tipo}</div>
           </div>`).join('')}
       </div>
     </div>`;
@@ -9124,7 +9131,8 @@ function irMkt(t){
   if(t==='flyers'){irTesoro('flyers');return;}
   if(t==='tesoro'){irTesoro();return;}
   const ni=document.getElementById('niMarketing');
-  if(t==='contenido'||t==='crm'){nav(t,ni);return;}
+  if(t==='crm'){nav('crm',document.getElementById('niCRM'));return;}
+  if(t==='contenido'){nav(t,ni);return;}
   if(curSec!=='marketing')nav('marketing',ni);
   setMktTab(t);
 }
@@ -13813,7 +13821,7 @@ function migrateProspectos(){
   save();renderCRM();
   toast(`${updated} prospectos actualizados ✅`);
 }
-function navCRM(){const ni=document.querySelector('.ni[onclick*="crm"]');nav('crm',ni);}
+function navCRM(){nav('crm',document.getElementById('niCRM'));}
 // ── PROFIT IA — BASE DE CONOCIMIENTO ──────────────────────────────
 let conocimiento=[],kbCat='metodologia',kbEditing=null,profitTab='cerebro',kbTableReady=null;
 
@@ -14629,9 +14637,15 @@ function startInscPolling(){
     drawCasa(cx, cy+fR*0.1, fR*2.6, 0.22);
     if(loop){t+=0.016;requestAnimationFrame(()=>drawFrame(true));}
   }
+  /* si el fondo está oculto (no es el Dashboard) no se dibuja: ahorra batería */
+  const _drawFrame=drawFrame;drawFrame=function(loop){
+    if(document.body.classList.contains('sin-fondo')){if(loop)requestAnimationFrame(()=>drawFrame(true));return;}
+    _drawFrame(loop);
+  }
 
   resize();window.addEventListener('resize',()=>{resize();if(isMobile)drawFrame(false);});
   drawFrame(!isMobile);
+  window._bgRedibujar=()=>{if(isMobile){resize();drawFrame(false);}};  // al volver al Dashboard en el celu
 })();
 </script>
 <script>
