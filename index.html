@@ -16851,7 +16851,7 @@ async function guardarEstrategia(){
    y de las personas que llegaron por cada grupo. Se guarda en configuracion id 'cfg_fb_grupos'
    {grupos:[{id,nombre,link,nota}], comentarios:[{id,g,f,tipo}], llegadas:[{id,g,f,nombre,tipo,res,nota}]}. */
 const FBG_ID='cfg_fb_grupos';
-const FBG_TIPOS={barras_enc:{l:'Encuentro de Barras',i:'🙌',c:'#C9A84C'},consc_enc:{l:'Encuentro de Consciencia',i:'🌀',c:'#9B82D4'},barras_ses:{l:'Sesión de Barras',i:'✨',c:'#3DAA6A'},aporte:{l:'Aporte sin promoción',i:'💡',c:'#5B9BD5'}};
+const FBG_TIPOS={barras_enc:{l:'Encuentro de Barras',i:'🙌',c:'#C9A84C'},consc_enc:{l:'Encuentro de Consciencia',i:'🌀',c:'#9B82D4'},barras_ses:{l:'Sesión de Barras',i:'✨',c:'#3DAA6A'},aporte:{l:'Aporte sin promoción',i:'💡',c:'#5B9BD5'},clase_barras:{l:'Clase de Barras',i:'🎓',c:'#D4863A'}};  // clase_barras: sumado 16/12, la rutina todavía NO lo publica
 const FBG_RES={consulto:'Consultó',agendo:'Agendó',vino:'Vino / hizo la sesión'};
 /* Estado de la publicación en el grupo (pedido 03/12: a veces queda en revisión del admin del grupo). Sin estado = publicada (datos viejos). */
 const FBG_EST={publicada:{l:'Publicada',i:'✅',c:'#3DAA6A'},revision:{l:'En revisión',i:'⏳',c:'#D4863A'},rechazada:{l:'Rechazada',i:'⛔',c:'#C0392B'},borrada:{l:'La borraron',i:'🗑',c:'#888'}};
@@ -16885,7 +16885,7 @@ function _fbgOrdenar(k){_fbgOrd=_fbgOrd.k===k?{k,d:-_fbgOrd.d}:{k,d:k==='nombre'
 /* Medición automática (pedido 14/12): cada publicación tiene su código (c.cod = 'fbg_001') y su link propio ?o=fbg_001.
    Las webs ya guardan ese origen en regalo_eventos; acá se cuentan visitas, toques en WhatsApp/Instagram y reservas.
    Lo que llega de Facebook sin código (publicaciones viejas) se cuenta aparte. */
-const FBG_WEB={consc_enc:'https://conscienciaenbuzios.vercel.app/?o=',barras_enc:'https://www.juancruzconsciencia.lat/?o=',barras_ses:'https://www.juancruzconsciencia.lat/sesiones.html?o='};
+const FBG_WEB={consc_enc:'https://conscienciaenbuzios.vercel.app/?o=',barras_enc:'https://www.juancruzconsciencia.lat/?o=',barras_ses:'https://www.juancruzconsciencia.lat/sesiones.html?o=',clase_barras:'https://www.juancruzconsciencia.lat/aprender-barras.html?o='};
 const _fbgTrk=(tipo,cod)=>(FBG_WEB[tipo]||FBG_WEB.consc_enc)+cod;
 const _fbgCodNuevo=()=>'fbg_'+String(_fbg.comentarios.reduce((m,c)=>Math.max(m,+((c.cod||'').match(/^fbg_(\d+)$/)||[])[1]||0),0)+1).padStart(3,'0');
 let _fbgEv=null;
