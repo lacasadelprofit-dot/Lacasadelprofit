@@ -811,6 +811,7 @@ th{background:rgba(28,26,46,.88)!important;}
       <button class="tab-btn" id="mktTabConv" onclick="setMktTab('conv')">🎯 Conversión</button>
       <button class="tab-btn" id="mktTabMeta" onclick="setMktTab('meta')">🔵 Meta Ads</button>
       <button class="tab-btn" id="mktTabRegalos" onclick="setMktTab('regalos')">🎁 Regalos</button>
+      <button class="tab-btn" id="mktTabResenas" onclick="setMktTab('resenas')">⭐ Reseñas</button>
       <button class="tab-btn" id="mktTabStats" onclick="setMktTab('stats')">📊 Stats Landing</button>
       <button class="tab-btn" id="mktTabImpr" onclick="setMktTab('impr')">🖨️ Imprimibles</button>
       <button class="tab-btn" onclick="irMkt('crm')">👥 CRM<span class="mkt-crm-badge"></span></button>
@@ -825,6 +826,7 @@ th{background:rgba(28,26,46,.88)!important;}
      <div id="mktRet" style="display:none"></div>
      <div id="mktMeta" style="display:none"></div>
      <div id="mktRegalos" style="display:none"></div>
+     <div id="mktResenas" style="display:none"></div>
      <div id="mktStats" style="display:none"></div>
      <div id="mktFlyers" style="display:none"></div>
     </div>
@@ -9140,7 +9142,7 @@ function setMktTab(t){
   if(t==='tesoro'||t==='flyers'){irTesoro(t==='flyers'?'flyers':undefined);return;}
   mktTab=t;
   {const k=document.getElementById('mktKPIs');if(k)k.style.display=t==='pub'?'':'none';}
-  ['resumen','estrategia','pub','conv','ret','meta','regalos','stats','flyers','tesoro','impr'].forEach(x=>{
+  ['resumen','estrategia','pub','conv','ret','meta','regalos','resenas','stats','flyers','tesoro','impr'].forEach(x=>{
     const tabId='mktTab'+x.charAt(0).toUpperCase()+x.slice(1);
     const contentId='mkt'+x.charAt(0).toUpperCase()+x.slice(1);
     if(document.getElementById(tabId))document.getElementById(tabId).classList.toggle('active',x===t);
@@ -9152,6 +9154,7 @@ function setMktTab(t){
   else if(t==='conv')renderMktConv();
   else if(t==='ret')renderMktRet();
   else if(t==='regalos')renderMktRegalos();
+  else if(t==='resenas')renderMktResenas();
   else if(t==='impr')renderMktImpr();
   else if(t==='stats')renderMktStats();
   else if(t==='tesoro')renderMktTesoro();
@@ -16884,18 +16887,18 @@ function fbgCopiar(t){navigator.clipboard.writeText(t).then(()=>toast('✓ Link 
 async function _fbgCargar(){
   if(_fbg)return _fbg;
   try{const {data}=await _sb.from('configuracion').select('data').eq('id',FBG_ID).maybeSingle();
-    const d=data?.data||{};_fbg={grupos:d.grupos||[],comentarios:d.comentarios||[],llegadas:d.llegadas||[],tareas:d.tareas||[],metaDia:d.metaDia||10};
+    const d=data?.data||{};_fbg={grupos:d.grupos||[],comentarios:d.comentarios||[],llegadas:d.llegadas||[],tareas:d.tareas||[],corridas:d.corridas||[],metaDia:d.metaDia||10};
     _fbgBase=JSON.parse(JSON.stringify(_fbg));
     // primera vez que existe el panel de tareas (el campo no estaba): se cargan los pendientes del 15/12; se guardan con el próximo guardado
     if(data&&!('tareas' in d))_fbg.tareas=FBG_TAR_INI.map(x=>({...x}));
     return _fbg;}
-  catch(e){_fbg={grupos:[],comentarios:[],llegadas:[],tareas:[],metaDia:10};}
+  catch(e){_fbg={grupos:[],comentarios:[],llegadas:[],tareas:[],corridas:[],metaDia:10};}
   _fbgBase=JSON.parse(JSON.stringify(_fbg));return _fbg;
 }
 async function _fbgGuardar(msg){
   let out=_fbg;
   try{const {data}=await _sb.from('configuracion').select('data').eq('id',FBG_ID).maybeSingle();
-    const r=data?.data;if(r)out={grupos:mezclarLista(_fbgBase.grupos,_fbg.grupos,r.grupos||[]),comentarios:mezclarLista(_fbgBase.comentarios,_fbg.comentarios,r.comentarios||[]),llegadas:mezclarLista(_fbgBase.llegadas,_fbg.llegadas,r.llegadas||[]),tareas:mezclarLista(_fbgBase.tareas||[],_fbg.tareas||[],r.tareas||[]),metaDia:_fbg.metaDia};}catch(e){}
+    const r=data?.data;if(r)out={grupos:mezclarLista(_fbgBase.grupos,_fbg.grupos,r.grupos||[]),comentarios:mezclarLista(_fbgBase.comentarios,_fbg.comentarios,r.comentarios||[]),llegadas:mezclarLista(_fbgBase.llegadas,_fbg.llegadas,r.llegadas||[]),tareas:mezclarLista(_fbgBase.tareas||[],_fbg.tareas||[],r.tareas||[]),corridas:mezclarLista(_fbgBase.corridas||[],_fbg.corridas||[],r.corridas||[]),metaDia:_fbg.metaDia};}catch(e){}
   const {error}=await _sb.from('configuracion').upsert({id:FBG_ID,data:{...out,actualizado:new Date().toISOString()},updated_at:new Date().toISOString()});
   if(error){toast('⚠️ No se pudo guardar: '+error.message,'err');return false;}
   _fbg=out;_fbgBase=JSON.parse(JSON.stringify(out));if(msg)toast(msg);renderFbGrupos();return true;
@@ -16908,6 +16911,222 @@ function _fbgEnPer(f){
   const d=new Date();d.setDate(d.getDate()-(_fbgPer==='7'?6:29));
   const desde=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
   return f>=desde;
+}
+/* ⭐ RESEÑAS DE GOOGLE (pedido 16/12): se cargan acá, se elige cuáles se ven en la web (rpc resenas_web, SQL 70,
+   2_PORTALES_PUBLICOS/v2_resenas.js) y se anota si ya se contestaron en Google.
+   Guarda en configuracion 'cfg_resenas' {resenas:[{id,nombre,texto,estrellas,idioma,fecha,web,orden,contestada,contestadaF,nota}],
+   total_google, promedio_google, total_fecha}. El total de Google actualiza solo la meta ⭐ de Estrategia. */
+const RES_ID='cfg_resenas',RES_GOOGLE='https://g.page/r/CQ49CL7ZcGG1EAI',RES_GOOGLE_PEDIR='https://g.page/r/CQ49CL7ZcGG1EAI/review';
+const RES_WEB_INI=[{"id":"rs_web1","nombre":"Sabrina S.","texto":"Mi experiencia fue excelente, relajante en el momento y transformadora en el después. Hermoso momento en Arraial do Cabo. Gracias💫","estrellas":5,"idioma":"es","fecha":"","web":true,"orden":1,"contestada":false},{"id":"rs_web2","nombre":"Valentina P.","texto":"El encuentro con Juan fue maravilloso, me hizo mucho bien y siento como mí vida está cambiando. Estoy muy agradecida de haber tenido la experiencia ❤️‍🩹✨","estrellas":5,"idioma":"es","fecha":"","web":true,"orden":2,"contestada":false},{"id":"rs_web3","nombre":"Oscar A.","texto":"Una experiencia increíble. Me ayudó a cambiar el foco y a mirar las cosas desde otro lugar. De a poco, los objetivos que me había planteado en la charla inicial y final de la sesión empiezan a tomar forma y a aparecer nuevas posibilidades. Sin dudas la volvería a repetir. ¡Súper recomendable! Un genio Juan","estrellas":5,"idioma":"es","fecha":"","web":true,"orden":3,"contestada":false},{"id":"rs_web4","nombre":"Magdalena C.","texto":"Maravilhosa experiência com Juan. Ele é muito cuidadoso e amoroso. Oferece uma experiência muito transformadora.","estrellas":5,"idioma":"pt","fecha":"","web":true,"orden":4,"contestada":false},{"id":"rs_web5","nombre":"Franco M.","texto":"Juan me brindó muchas herramientas de consciencia para autoconocerme que me fueron de mucha ayuda, hoy a la distancia aun me acompaña en el proceso. Recomiendo a cualquier persona sus servicios 🙌🏻✨","estrellas":5,"idioma":"es","fecha":"","web":true,"orden":5,"contestada":false},{"id":"rs_web6","nombre":"Joel P.","texto":"Mis queridos seres de luz ✨, no se dan una idea del gran cambio que realizo este proceso en mi vida y lo hara en las suyas. Gracias Juan Cruz. Por el espacio para crecer.","estrellas":5,"idioma":"es","fecha":"","web":true,"orden":6,"contestada":false}];
+let _res=null,_resBase=null,_resErr=null,_resF='todas',_resForm=null;
+const _resHoy=()=>new Date().toLocaleDateString('sv-SE');
+async function _resCargar(force){
+  if(_res&&!force)return _res;
+  const {data,error}=await _sb.from('configuracion').select('data').eq('id',RES_ID).maybeSingle();
+  if(error){_resErr=error.message;return null;}   // sin datos no se deja editar (no pisar lo guardado)
+  _resErr=null;const d=data?.data||{};
+  _res={resenas:Array.isArray(d.resenas)?d.resenas:[],total_google:d.total_google??null,promedio_google:d.promedio_google??null,total_fecha:d.total_fecha||null};
+  _resBase=JSON.parse(JSON.stringify(_res));return _res;
+}
+async function _resGuardar(msg){
+  if(!_res||_resErr){toast('⚠️ No se pudieron leer las reseñas: no se guarda para no pisar nada','err');return false;}
+  const {data,error:e1}=await _sb.from('configuracion').select('data').eq('id',RES_ID).maybeSingle();
+  if(e1){toast('⚠️ No se pudo guardar: '+e1.message,'err');return false;}
+  const r=data?.data;
+  const out=r?{...r,resenas:mezclarLista(_resBase.resenas,_res.resenas,r.resenas||[]),total_google:_res.total_google,promedio_google:_res.promedio_google,total_fecha:_res.total_fecha}:{..._res};
+  const ahora=new Date().toISOString();
+  const {error}=await _sb.from('configuracion').upsert({id:RES_ID,data:{...out,actualizado:ahora},updated_at:ahora});
+  if(error){toast('⚠️ No se pudo guardar: '+error.message,'err');return false;}
+  _res={resenas:out.resenas||[],total_google:out.total_google??null,promedio_google:out.promedio_google??null,total_fecha:out.total_fecha||null};
+  _resBase=JSON.parse(JSON.stringify(_res));
+  if(msg)toast(msg);renderMktResenas();return true;
+}
+/* meta ⭐ "Reseñas en Google Maps" de Estrategia = total de Google cargado acá */
+async function _resSyncMeta(n,f){
+  try{
+    if(_est&&Array.isArray(_est.metas)){const m=_est.metas.find(x=>x.k==='resenas');if(m){m.act=n;_est.resenas_fecha=f;}}
+    const {data}=await _sb.from('configuracion').select('data').eq('id',EST_ID).maybeSingle();
+    const d=data?.data;if(!d||!Array.isArray(d.metas))return;
+    const m=d.metas.find(x=>x.k==='resenas');if(!m)return;
+    m.act=n;d.resenas_fecha=f;d.actualizado=new Date().toISOString();
+    await _sb.from('configuracion').upsert({id:EST_ID,data:d,updated_at:d.actualizado});
+  }catch(e){}
+}
+const _resOrd=L=>[...L].sort((a,b)=>((a.orden??999)-(b.orden??999))||String(b.fecha||'').localeCompare(String(a.fecha||'')));
+const _resStars=n=>{n=Math.max(1,Math.min(5,Math.round(+n||5)));return '★'.repeat(n)+'<span style="opacity:.3">'+'★'.repeat(5-n)+'</span>';};
+const _resFecha=f=>f?String(f).split('-').reverse().join('/'):'';
+
+async function renderMktResenas(){
+  const el=document.getElementById('mktResenas');if(!el)return;
+  if(!_res)el.innerHTML='<div style="text-align:center;padding:30px;color:var(--muted);font-size:13px">Cargando reseñas…</div>';
+  await _resCargar();
+  const E=_escTW;
+  if(_resErr){el.innerHTML=`<div class="card" style="padding:16px;border:1px solid #C0392B">⚠️ No se pudieron leer las reseñas (${E(_resErr)}). <button class="btn btn-s btn-sm" onclick="_res=null;renderMktResenas()">🔄 Reintentar</button></div>`;return;}
+  const L=_resOrd(_res.resenas),enWeb=L.filter(r=>r.web),sinCont=L.filter(r=>!r.contestada);
+  const card=(n,l,c,extra)=>`<div class="card" style="padding:12px 14px;flex:1;min-width:140px"><div style="font-size:22px;font-weight:700;color:${c}">${n}</div><div style="font-size:11px;color:var(--muted)">${l}</div>${extra||''}</div>`;
+  const tot=_res.total_google,prom=_res.promedio_google;
+  const dias=_res.total_fecha?Math.floor((new Date(_resHoy())-new Date(_res.total_fecha))/864e5):null;
+  const F={todas:L,contestar:sinCont,web:enWeb,ocultas:L.filter(r=>!r.web)};
+  const ver=F[_resF]||L;
+  const fila=r=>{const i=L.indexOf(r);return `<div class="card" style="padding:12px 14px;margin-bottom:8px;${r.contestada?'':'border-left:3px solid #D4863A;'}${r.web?'':'opacity:.75'}">
+    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+      <span style="color:#C9A84C;font-size:14px;letter-spacing:1px">${_resStars(r.estrellas)}</span>
+      <b>${E(r.nombre||'Sin nombre')}</b>
+      ${r.fecha?`<span style="font-size:11px;color:var(--muted)">${_resFecha(r.fecha)}</span>`:''}
+      ${r.idioma?`<span style="font-size:10px;padding:1px 6px;border:1px solid var(--border);border-radius:8px;color:var(--muted)">${E(String(r.idioma).toUpperCase())}</span>`:''}
+      <span style="margin-left:auto;display:flex;gap:4px;flex-wrap:wrap">
+        <button class="btn btn-s btn-sm" style="padding:2px 8px;${r.web?'border-color:#3DAA6A;color:#3DAA6A':''}" title="${r.web?'Se ve en la web (tocá para ocultarla)':'No se ve en la web (tocá para mostrarla)'}" onclick="resWeb('${r.id}')">${r.web?'🌐 En la web':'🚫 Oculta'}</button>
+        <button class="btn btn-s btn-sm" style="padding:2px 8px;${r.contestada?'border-color:#3DAA6A;color:#3DAA6A':'border-color:#D4863A;color:#D4863A'}" title="${r.contestada?'Ya la contestaste en Google (tocá para desmarcar)':'Todavía no la contestaste en Google (tocá cuando la contestes)'}" onclick="resContestada('${r.id}')">${r.contestada?'💬 Contestada'+(r.contestadaF?' '+_resFecha(r.contestadaF).slice(0,5):''):'💬 Sin contestar'}</button>
+        <button class="btn btn-s btn-sm" style="padding:2px 7px" title="Subir (orden en la web)" ${i===0?'disabled':''} onclick="resMover('${r.id}',-1)">↑</button>
+        <button class="btn btn-s btn-sm" style="padding:2px 7px" title="Bajar" ${i===L.length-1?'disabled':''} onclick="resMover('${r.id}',1)">↓</button>
+        <button class="btn btn-s btn-sm" style="padding:2px 7px" title="Editar" onclick="resEditar('${r.id}')">✏️</button>
+        <button class="btn btn-s btn-sm" style="padding:2px 7px" title="Borrar" onclick="resBorrar('${r.id}')">🗑</button></span></div>
+    <div style="font-size:13px;margin-top:6px;white-space:pre-wrap">${E(r.texto||'')}</div>
+    ${r.nota?`<div style="font-size:11.5px;color:var(--muted);margin-top:4px">📝 ${E(r.nota)}</div>`:''}</div>`;};
+  el.innerHTML=`
+    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:12px">
+      <div style="font-size:15px;font-weight:700">⭐ Reseñas de Google</div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap">
+        <button class="btn btn-p btn-sm" onclick="resNueva()">+ Nueva reseña</button>
+        <a class="btn btn-s btn-sm" style="text-decoration:none" href="${RES_GOOGLE}" target="_blank" rel="noopener">↗ Ver y contestar en Google</a>
+        <button class="btn btn-s btn-sm" title="Copia el link para pedir una reseña" onclick="resCopiarLink()">🔗 Link para pedir</button></div></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px">
+      ${card(tot!=null?tot:'—','⭐ reseñas en Google'+(prom?' · promedio '+String(prom).replace('.',','):''),'#C9A84C',`<button class="btn btn-s btn-sm" style="padding:1px 8px;margin-top:6px;${dias===null||dias>=3?'border-color:#D4863A':''}" onclick="resTotal()">🔄 Actualizar${dias!=null?' · hace '+dias+' d':''}</button>`)}
+      ${card(L.length,'📝 cargadas acá','#5B9BD5')}
+      ${card(enWeb.length,'🌐 se ven en la web','#3DAA6A')}
+      ${card(sinCont.length,'💬 sin contestar en Google',sinCont.length?'#D4863A':'#3DAA6A')}
+    </div>
+    ${_resForm?_resFormHtml():''}
+    ${L.length?`<div style="display:flex;gap:4px;flex-wrap:wrap;margin-bottom:10px">${[['todas','Todas ('+L.length+')'],['contestar','💬 Sin contestar ('+sinCont.length+')'],['web','🌐 En la web ('+enWeb.length+')'],['ocultas','🚫 Ocultas ('+(L.length-enWeb.length)+')']].map(([k,l])=>`<button class="tab-btn ${_resF===k?'active':''}" onclick="_resF='${k}';renderMktResenas()">${l}</button>`).join('')}</div>
+      ${ver.length?ver.map(fila).join(''):'<div style="color:var(--muted);font-size:13px;padding:10px">No hay reseñas en este filtro.</div>'}
+      <div style="font-size:11px;color:var(--muted);margin-top:6px">El orden (↑↓) es el de la web. Cada página muestra las primeras: Inicio y Sesiones hasta 12, la página de cada aliado 4, Camino 2. Los cambios se ven en la web al recargarla.</div>`
+    :`<div class="card" style="padding:18px;text-align:center">
+      <div style="font-size:13px;margin-bottom:10px">Todavía no hay reseñas cargadas. Hoy la web muestra ${RES_WEB_INI.length} escritas a mano en el HTML.</div>
+      <button class="btn btn-p btn-sm" onclick="resImportar()">📥 Importar las ${RES_WEB_INI.length} que hoy están en la web</button>
+      <div style="font-size:11px;color:var(--muted);margin-top:8px">${RES_WEB_INI.map(r=>E(r.nombre)).join(' · ')}</div></div>`}`;
+}
+function _resFormHtml(){
+  const f=_resForm,E=_escTW;
+  const sel=(id,ops,v)=>`<select id="${id}" style="height:34px;border-radius:6px;background:var(--card);color:var(--text);border:1px solid var(--border);padding:0 8px">${ops.map(([k,l])=>`<option value="${k}" ${String(v)===String(k)?'selected':''}>${l}</option>`).join('')}</select>`;
+  const inp='width:100%;padding:8px 10px;background:var(--card);color:var(--text);border:1px solid var(--border);border-radius:6px;font-size:13px';
+  return `<div class="card" style="padding:14px;margin-bottom:12px;border:1px solid #C9A84C">
+    <div style="font-weight:700;margin-bottom:10px">${f.id?'✏️ Editar reseña':'+ Nueva reseña'}</div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px">
+      <input id="resNom" placeholder="Nombre (ej: Oscar A.)" value="${E(f.nombre||'')}" style="${inp};flex:2;min-width:160px">
+      ${sel('resEst',[[5,'★★★★★ 5'],[4,'★★★★ 4'],[3,'★★★ 3'],[2,'★★ 2'],[1,'★ 1']],f.estrellas??5)}
+      ${sel('resIdi',[['es','Español'],['pt','Português'],['en','English']],f.idioma||'es')}
+      <input id="resFec" type="date" value="${E(f.fecha||'')}" style="${inp};width:auto">
+    </div>
+    <textarea id="resTxt" rows="4" placeholder="Texto de la reseña, tal cual está en Google" style="${inp};resize:vertical">${E(f.texto||'')}</textarea>
+    <input id="resNota" placeholder="Nota interna (opcional, no se ve en la web)" value="${E(f.nota||'')}" style="${inp};margin-top:8px">
+    <div style="display:flex;gap:14px;flex-wrap:wrap;align-items:center;margin-top:10px;font-size:13px">
+      <label style="display:flex;gap:6px;align-items:center;cursor:pointer"><input type="checkbox" id="resWebChk" ${f.web!==false?'checked':''}> 🌐 Mostrar en la web</label>
+      <label style="display:flex;gap:6px;align-items:center;cursor:pointer"><input type="checkbox" id="resContChk" ${f.contestada?'checked':''}> 💬 Ya la contesté en Google</label>
+      <span style="margin-left:auto;display:flex;gap:6px"><button class="btn btn-s btn-sm" onclick="_resForm=null;renderMktResenas()">Cancelar</button>
+      <button class="btn btn-p btn-sm" onclick="resGuardarForm()">💾 Guardar</button></span></div></div>`;
+}
+function resCopiarLink(){navigator.clipboard.writeText(RES_GOOGLE_PEDIR).then(()=>toast('🔗 Link para pedir reseña copiado')).catch(()=>prompt('Copiá el link:',RES_GOOGLE_PEDIR));}
+function resNueva(){_resForm={estrellas:5,idioma:'es',fecha:_resHoy(),web:true,contestada:false};renderMktResenas();setTimeout(()=>document.getElementById('resNom')?.focus(),50);}
+function resEditar(id){const r=_res.resenas.find(x=>x.id===id);if(!r)return;_resForm={...r};renderMktResenas();window.scrollTo({top:0,behavior:'smooth'});}
+async function resGuardarForm(){
+  const $=id=>document.getElementById(id),f=_resForm;if(!f)return;
+  const nombre=$('resNom').value.trim(),texto=$('resTxt').value.trim();
+  if(!nombre||!texto){toast('⚠️ Poné el nombre y el texto','err');return;}
+  const cont=$('resContChk').checked;
+  const r={...(f.id?_res.resenas.find(x=>x.id===f.id)||{}:{}),nombre,texto,estrellas:+$('resEst').value||5,idioma:$('resIdi').value,fecha:$('resFec').value||'',
+    web:$('resWebChk').checked,contestada:cont,nota:$('resNota').value.trim()};
+  if(cont&&!r.contestadaF)r.contestadaF=_resHoy();if(!cont)delete r.contestadaF;
+  if(f.id){const i=_res.resenas.findIndex(x=>x.id===f.id);if(i>=0)_res.resenas[i]=r;}
+  else{r.id='rs_'+Date.now().toString(36)+Math.random().toString(36).slice(2,5);
+    const min=_res.resenas.reduce((m,x)=>Math.min(m,x.orden??999),999);r.orden=(min===999?1:min-1);_res.resenas.push(r);}
+  _resForm=null;await _resGuardar(f.id?'✏️ Reseña actualizada':'⭐ Reseña cargada'+(r.web?' · ya se ve en la web':''));
+}
+async function resWeb(id){const r=_res.resenas.find(x=>x.id===id);if(!r)return;r.web=!r.web;await _resGuardar(r.web?'🌐 Se muestra en la web':'🚫 Oculta en la web');}
+async function resContestada(id){const r=_res.resenas.find(x=>x.id===id);if(!r)return;r.contestada=!r.contestada;if(r.contestada)r.contestadaF=_resHoy();else delete r.contestadaF;await _resGuardar(r.contestada?'💬 Marcada como contestada':'💬 Marcada sin contestar');}
+async function resMover(id,d){
+  const L=_resOrd(_res.resenas),i=L.findIndex(x=>x.id===id),j=i+d;if(i<0||j<0||j>=L.length)return;
+  [L[i],L[j]]=[L[j],L[i]];L.forEach((x,k)=>{x.orden=k+1;});await _resGuardar();
+}
+async function resBorrar(id){const r=_res.resenas.find(x=>x.id===id);if(!r||!confirm('¿Borrar la reseña de '+(r.nombre||'')+'?'))return;_res.resenas=_res.resenas.filter(x=>x.id!==id);await _resGuardar('🗑 Reseña borrada');}
+async function resImportar(){
+  if(_res.resenas.length){toast('Ya hay reseñas cargadas');return;}
+  _res.resenas=RES_WEB_INI.map(x=>({...x}));await _resGuardar('📥 '+RES_WEB_INI.length+' reseñas importadas · marcá cuáles ya contestaste');
+}
+async function resTotal(){
+  const v=prompt('¿Cuántas reseñas tenés hoy en Google Maps?\n(Tocá "↗ Ver y contestar en Google" para verlas)',_res.total_google??'');
+  if(v===null)return;const n=parseInt(v);if(isNaN(n)||n<0){toast('⚠️ Escribí solo el número','err');return;}
+  const p=prompt('¿Promedio de estrellas en Google? (ej: 5 o 4,9)',_res.promedio_google!=null?String(_res.promedio_google).replace('.',','):'5');
+  if(p===null)return;const pr=parseFloat(String(p).replace(',','.'));
+  _res.total_google=n;if(pr>0&&pr<=5)_res.promedio_google=Math.round(pr*10)/10;_res.total_fecha=_resHoy();
+  if(await _resGuardar('⭐ '+n+' reseñas en Google'+(n>_res.resenas.length?' · cargá acá las que falten':'')))await _resSyncMeta(n,_res.total_fecha);
+}
+
+// 🤖 Historial de la rutina automática (pedido 16/12): una fila por corrida, la escribe Claude al terminar (o al cortarse).
+// Formato: {id:'fr_AAAA-MM-DD_HHMM', f, ini:'HH:MM', fin:'HH:MM', pub, ok, rev, ing, pers, vis, estado:'completa'|'cortada', motivo, nota}
+let _fbgCorAbierto=false;
+function _fbgCorridas(){
+  const R=[...(_fbg.corridas||[])].sort((a,b)=>(b.f+(b.ini||'')).localeCompare(a.f+(a.ini||'')));
+  if(!R.length)return `<div class="card" style="padding:8px 14px;margin-bottom:10px;font-size:12px;color:var(--muted)">🤖 Rutina automática: todavía no hay corridas registradas (corre todos los días 5:03).</div>`;
+  const E=_escTW,u=R[0],cort=u.estado==='cortada';
+  const ver=_fbgCorAbierto?R.slice(0,30):R.slice(0,1);
+  const fF=f=>String(f||'').split('-').reverse().slice(0,2).join('/');
+  return `<div class="card" style="padding:10px 14px;margin-bottom:10px;border:1px solid ${cort?'#C0392B':'#3DAA6A'}">
+    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:13px">
+      <b>🤖 Rutina automática</b>
+      <span style="color:${cort?'#C0392B':'#3DAA6A'}">última: ${fF(u.f)} ${E(u.ini||'')} · ${cort?'⚠️ se cortó':'✅ completa'}</span>
+      <button class="btn btn-s btn-sm" style="padding:1px 8px;margin-left:auto" onclick="_fbgCorAbierto=!_fbgCorAbierto;renderFbGrupos()">${_fbgCorAbierto?'▲ Cerrar':'▼ Historial ('+R.length+')'}</button></div>
+    <div style="overflow-x:auto;margin-top:6px"><table style="width:100%;border-collapse:collapse;font-size:12px">
+      <thead><tr style="color:var(--muted);font-size:11px;text-align:center"><th style="padding:4px 6px;text-align:left">Día</th><th style="padding:4px 6px">Horario</th><th style="padding:4px 6px">Publicó</th><th style="padding:4px 6px">✅ / ⏳</th><th style="padding:4px 6px">Grupos nuevos</th><th style="padding:4px 6px">🙋 Personas</th><th style="padding:4px 6px">👁 Visitas</th><th style="padding:4px 6px;text-align:left">Estado</th></tr></thead>
+      <tbody>${ver.map(r=>`<tr style="border-top:1px solid var(--border);text-align:center">
+        <td style="padding:4px 6px;text-align:left;white-space:nowrap">${fF(r.f)}</td>
+        <td style="padding:4px 6px;white-space:nowrap">${E(r.ini||'')}${r.fin?'–'+E(r.fin):''}</td>
+        <td style="padding:4px 6px"><b>${+r.pub||0}</b></td>
+        <td style="padding:4px 6px">${+r.ok||0} / ${+r.rev||0}</td>
+        <td style="padding:4px 6px">${+r.ing||0}</td>
+        <td style="padding:4px 6px">${+r.pers||0}</td>
+        <td style="padding:4px 6px">${r.vis!=null?+r.vis:'—'}</td>
+        <td style="padding:4px 6px;text-align:left">${r.estado==='cortada'?'<span style="color:#C0392B">⚠️ Se cortó'+(r.motivo?': '+E(r.motivo):'')+'</span>':'<span style="color:#3DAA6A">✅ Completa</span>'}${r.nota?'<div style="font-size:10.5px;color:var(--muted)">'+E(r.nota)+'</div>':''}</td></tr>`).join('')}</tbody></table></div>
+  </div>`;
+}
+// 📊 Alcance del período (pedido 16/12): a cuántos grupos publiqué, cuántas de cada tipo y a cuántas personas llega (miembros de los grupos, sin repetir grupo).
+function _fbgAlcance(C,G,L){
+  const fmtN=n=>Number(n||0).toLocaleString('es-AR');
+  const gm=id=>+((G.find(g=>g.id===id)||{}).miembros)||0;
+  const sumG=ids=>[...ids].reduce((s,id)=>s+gm(id),0);
+  const ok=c=>_fbgEst(c)==='publicada',rev=c=>_fbgEst(c)==='revision';
+  const fila=(ico,lab,col,cs,ls)=>{
+    const gAll=new Set(cs.map(c=>c.g)),gOk=new Set(cs.filter(ok).map(c=>c.g)),gPos=new Set(cs.filter(c=>ok(c)||rev(c)).map(c=>c.g));
+    const nOk=cs.filter(ok).length,nRev=cs.filter(rev).length,nX=cs.length-nOk-nRev;
+    return `<tr style="border-top:1px solid var(--border)">
+      <td style="padding:6px 8px;white-space:nowrap"><span style="color:${col}">${ico}</span> ${lab}</td>
+      <td style="padding:6px 8px;text-align:center"><b>${cs.length}</b><div style="font-size:10px;color:var(--muted);white-space:nowrap">${nOk} ✅ · ${nRev} ⏳${nX?' · '+nX+' ⛔':''}</div></td>
+      <td style="padding:6px 8px;text-align:center"><b>${gAll.size}</b></td>
+      <td style="padding:6px 8px;text-align:right"><b style="color:#3DAA6A">${fmtN(sumG(gOk))}</b></td>
+      <td style="padding:6px 8px;text-align:right;color:var(--muted)">${fmtN(sumG(gPos))}</td>
+      <td style="padding:6px 8px;text-align:center">${ls.length}</td></tr>`;};
+  const tipos=Object.entries(FBG_TIPOS).map(([k,t])=>fila(t.i,t.l,t.c,C.filter(c=>c.tipo===k),L.filter(x=>x.tipo===k))).join('');
+  const gAll=new Set(C.map(c=>c.g)),gOk=new Set(C.filter(ok).map(c=>c.g)),gPos=new Set(C.filter(c=>ok(c)||rev(c)).map(c=>c.g));
+  const pOk=sumG(gOk),pAll=sumG(gPos);
+  const card=(n,l,c,t)=>`<div class="card" style="padding:12px 14px;flex:1;min-width:150px" title="${t||''}"><div style="font-size:22px;font-weight:700;color:${c}">${n}</div><div style="font-size:11px;color:var(--muted)">${l}</div></div>`;
+  return `<div style="font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.4px;margin:4px 0">📊 Alcance del período</div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px">
+      ${card(gAll.size,'👥 grupos distintos donde publiqué','#5B9BD5','Cada grupo cuenta una vez aunque haya varias publicaciones')}
+      ${card(C.length,'📝 publicaciones ('+C.filter(ok).length+' visibles · '+C.filter(rev).length+' en revisión)','#C9A84C')}
+      ${card(fmtN(pOk),'🧑‍🤝‍🧑 personas en los grupos donde ya se ve','#3DAA6A','Suma de miembros de los grupos con al menos una publicación aprobada (sin repetir grupo)')}
+      ${card(fmtN(pAll),'🌐 personas si aprueban todas','#9B82D4','Suma de miembros de todos los grupos donde publiqué, contando también las que están en revisión (sin las rechazadas)')}
+    </div>
+    <div class="card" style="padding:4px 6px;margin-bottom:12px;overflow-x:auto">
+      <table style="width:100%;border-collapse:collapse;font-size:12.5px">
+        <thead><tr style="color:var(--muted);font-size:11px;text-align:center">
+          <th style="padding:6px 8px;text-align:left">Tipo</th><th style="padding:6px 8px">Publicaciones</th><th style="padding:6px 8px">Grupos</th>
+          <th style="padding:6px 8px;text-align:right" title="Miembros de los grupos con publicación aprobada">Personas (visibles)</th>
+          <th style="padding:6px 8px;text-align:right" title="Incluye las que están en revisión">Si aprueban todas</th><th style="padding:6px 8px">🙋 Personas que respondieron</th></tr></thead>
+        <tbody>${tipos}
+          <tr style="border-top:2px solid var(--border);font-weight:700"><td style="padding:6px 8px">Total</td><td style="padding:6px 8px;text-align:center">${C.length}</td><td style="padding:6px 8px;text-align:center">${gAll.size}</td>
+          <td style="padding:6px 8px;text-align:right;color:#3DAA6A">${fmtN(pOk)}</td><td style="padding:6px 8px;text-align:right;color:var(--muted)">${fmtN(pAll)}</td><td style="padding:6px 8px;text-align:center">${L.length}</td></tr>
+        </tbody></table>
+      <div style="font-size:10.5px;color:var(--muted);padding:4px 8px">"Personas" = miembros de los grupos (el alcance posible, no quiénes lo vieron). Si un grupo tiene varias publicaciones, sus miembros se cuentan una sola vez. Grupos sin cantidad de miembros cargada suman 0.</div>
+    </div>`;
 }
 async function renderFbGrupos(){
   const el=document.getElementById('estFbGrupos');if(!el)return;
@@ -16965,14 +17184,14 @@ async function renderFbGrupos(){
       return `<div style="font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.4px;margin-bottom:4px">Mi red de grupos</div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px">${card(G.length,'👥 grupos cargados','#5B9BD5')}${card(U.length,'✓ grupos en los que estoy','#3DAA6A')}${card(totMiem?fmtN(totMiem):'—','🧑‍🤝‍🧑 personas en todos los grupos','#E07B5A')}${card(mU?fmtN(mU):'—','🧑‍🤝‍🧑 personas en los que estoy','#C9A84C')}</div>
       <div style="font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.4px;margin-bottom:4px">Actividad del período</div>`;})()}
-    ${_fbgTareas()}${hoyBox}${_fbgSeguir()}${revBox}${(()=>{const rp=_fbgRepetidos();
+    ${_fbgTareas()}${_fbgCorridas()}${hoyBox}${_fbgSeguir()}${revBox}${(()=>{const rp=_fbgRepetidos();
       const av=_fbgAviso?`<div class="card" style="padding:10px 14px;margin-bottom:10px;border:1px solid #5B9BD5;font-size:12.5px">${_fbgAviso} <button class="btn btn-s btn-sm" style="padding:0 7px;margin-left:6px" onclick="_fbgAviso='';renderFbGrupos()">✕</button></div>`:'';
       return av+(rp.length?`<div class="card" style="padding:10px 14px;margin-bottom:10px;border:1px solid #D4863A"><div style="font-weight:600;font-size:13px;margin-bottom:4px">⚠️ ${rp.length} grupo${rp.length===1?'':'s'} repetido${rp.length===1?'':'s'} (mismo link o mismo nombre)</div>${rp.map(a=>`<div style="font-size:12px;padding:2px 0">${a.map(g=>`<b>${E(g.nombre)}</b> <span style="color:var(--muted)">(${_fbg.comentarios.filter(c=>c.g===g.id).length} publ.)</span> <button class="btn btn-s btn-sm" style="padding:0 6px" title="Editar o borrar" onclick="fbgGrupoEditar('${g.id}')">✏️</button>`).join(' = ')}</div>`).join('')}<div style="font-size:11px;color:var(--muted);margin-top:4px">Borrá el que tenga menos publicaciones (✏️ → 🗑 Borrar grupo).</div></div>`:'');})()}
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">
       ${(()=>{const evP=(_fbgEv||[]).filter(e=>_fbgEnPer(e.fecha)),M=_fbgCuenta(evP),cc=_fbgCuenta(evP.filter(e=>/^fbg_/i.test(e.origen)));
         return card(C.length,'publicaciones hechas','#5B9BD5')+card(M.v,'👁 visitas a la web desde Facebook'+(M.v?' ('+cc.v+' con link propio)':''),'#3DAA6A')+card(M.w,'💬 tocaron WhatsApp, Instagram o un botón','#9B82D4')+card(M.r,'📅 reservas online','#C9A84C')+card(L.length,'🙋 personas anotadas a mano'+(vinieron?' · '+vinieron+' agendaron o vinieron':''),'#E07B5A');})()}
     </div>
-    <div style="margin-bottom:12px">${porTipo}</div>
+    ${_fbgAlcance(C,G,L)}
     <div style="font-size:12px;color:var(--muted);margin-bottom:8px">Tocá ${Object.values(FBG_TIPOS).map(t=>t.i+' '+t.l).join(' · ')} para sumar una publicación (con su link, para seguirla después en ▼ Ver). 👁 se cuenta solo con el link propio de cada publicación. +🙋 cuando alguien te escribe directo diciendo que te vio en ese grupo.</div>
     ${(()=>{const sel=(k,ops,todo)=>`<select onchange="_fbgF.${k}=this.value;renderFbGrupos()" style="height:30px;font-size:12px;padding:0 6px;border-radius:6px;background:${_fbgF[k]?'rgba(201,168,76,.15)':'var(--card)'};color:var(--text);border:1px solid ${_fbgF[k]?'var(--gold)':'var(--border)'}"><option value="">${todo}</option>${ops.map(([v,l])=>`<option value="${v}" ${_fbgF[k]===v?'selected':''}>${l}</option>`).join('')}</select>`;
       const mF=LST.reduce((s,x)=>s+(+x.g.miembros||0),0);
