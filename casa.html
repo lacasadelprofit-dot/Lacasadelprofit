@@ -156,6 +156,16 @@ section.bloque{position:relative;padding:clamp(90px,16vh,180px) clamp(16px,6vw,9
 .sec-head{display:flex;flex-direction:column;gap:18px;margin-bottom:clamp(48px,8vh,90px)}
 .sec-head h2{font-size:clamp(2rem,5vw,4rem);font-weight:700;text-transform:uppercase;line-height:.95;letter-spacing:.02em;color:var(--gold-l);
   text-shadow:0 0 40px rgba(201,168,76,.22)}
+/* ───────── reseñas (las carga v2_resenas.js desde el admin) ───────── */
+.g-score{color:var(--muted);font-size:.95rem}
+.g-score b{color:var(--gold-l);font-size:2rem;font-weight:700;margin-right:4px}
+.g-score .stars{color:var(--gold);letter-spacing:.08em}
+.g-score a{color:var(--gold-l);text-decoration:none;border-bottom:1px solid rgba(201,168,76,.4)}
+.resenas-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:18px}
+.resena{border:1px solid var(--line);border-radius:16px;padding:22px;background:rgba(201,168,76,.03)}
+.resena .who{display:flex;justify-content:space-between;gap:10px;color:var(--gold-l);font-weight:600;font-size:.95rem}
+.resena .stars{color:var(--gold);font-size:.85rem;letter-spacing:.06em;white-space:nowrap}
+.resena p{color:var(--text);opacity:.85;font-size:.95rem;margin-top:10px}
 .sep{height:1px;background:linear-gradient(90deg,transparent,var(--line),transparent);max-width:1280px;margin:0 auto}
 
 /* emblema: tres columnas */
@@ -441,6 +451,25 @@ section.bloque,.sep,footer{position:relative;z-index:1}
     </p>
   </div>
 </section>
+
+<!-- ═════════ 3a. RESEÑAS (Admin → Marketing → ⭐ Reseñas) ═════════ -->
+<section class="bloque" id="resenas">
+  <div class="sec-head">
+    <span class="label rv">Reseñas</span>
+    <h2 class="rv" style="transition-delay:.1s">Lo que dicen<br>después de una sesión</h2>
+    <div class="g-score rv" style="transition-delay:.2s"><b>5,0</b> <span class="stars">★★★★★</span> en Google · <a href="https://g.page/r/CQ49CL7ZcGG1EAI" target="_blank" rel="noopener">Ver todas ↗</a></div>
+  </div>
+  <div class="resenas-grid">
+      <div class="resena"><div class="who">Sabrina S. <span class="stars">★★★★★</span></div><p>Mi experiencia fue excelente, relajante en el momento y transformadora en el después. Hermoso momento en Arraial do Cabo. Gracias💫</p></div>
+      <div class="resena"><div class="who">Valentina P. <span class="stars">★★★★★</span></div><p>El encuentro con Juan fue maravilloso, me hizo mucho bien y siento como mí vida está cambiando. Estoy muy agradecida de haber tenido la experiencia ❤️‍🩹✨</p></div>
+      <div class="resena"><div class="who">Oscar A. <span class="stars">★★★★★</span></div><p>Una experiencia increíble. Me ayudó a cambiar el foco y a mirar las cosas desde otro lugar. De a poco, los objetivos que me había planteado en la charla inicial y final de la sesión empiezan a tomar forma y a aparecer nuevas posibilidades. Sin dudas la volvería a repetir. ¡Súper recomendable! Un genio Juan</p></div>
+      <div class="resena"><div class="who">Magdalena C. <span class="stars">★★★★★</span></div><p>Maravilhosa experiência com Juan. Ele é muito cuidadoso e amoroso. Oferece uma experiência muito transformadora.</p></div>
+      <div class="resena"><div class="who">Franco M. <span class="stars">★★★★★</span></div><p>Juan me brindó muchas herramientas de consciencia para autoconocerme que me fueron de mucha ayuda, hoy a la distancia aun me acompaña en el proceso. Recomiendo a cualquier persona sus servicios 🙌🏻✨</p></div>
+      <div class="resena"><div class="who">Joel P. <span class="stars">★★★★★</span></div><p>Mis queridos seres de luz ✨, no se dan una idea del gran cambio que realizo este proceso en mi vida y lo hara en las suyas. Gracias Juan Cruz. Por el espacio para crecer.</p></div>
+  </div>
+</section>
+
+<div class="sep"></div>
 
 <!-- ═════════ 3b. LA VISIÓN ═════════ -->
 <section class="bloque vision">
@@ -1088,5 +1117,6 @@ document.addEventListener('click', function(e){
 });
 })();
 </script>
+<script src="v2_resenas.js"></script>
 </body>
 </html>
