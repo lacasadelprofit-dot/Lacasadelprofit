@@ -1438,6 +1438,7 @@ th{background:rgba(28,26,46,.88)!important;}
    <div class="fg"><label>WhatsApp</label><input type="text" id="bpWa" placeholder="+55 22 9…"></div>
   </div>
   <div id="bpSerInfo" style="font-size:11.5px;color:var(--muted);margin:-4px 0 10px"></div>
+  <div class="fg"><label>¿Cómo llegó al encuentro?</label><select id="bpLlego"></select></div>
   <label style="display:flex;align-items:center;gap:6px;cursor:pointer;font-size:12.5px;margin-bottom:12px"><input type="checkbox" id="bpClase" style="accent-color:var(--gold)"> 🎓 Hizo la clase de Barras (puede dar y recibir)</label>
   <label style="display:flex;align-items:center;gap:6px;cursor:pointer;font-size:12.5px;margin-bottom:12px"><input type="checkbox" id="bpFac" style="accent-color:var(--gold)"> 🤝 Facilita Barras (entre facilitadores no se cobra)</label>
   <div class="fg"><label>Notas</label><textarea id="bpNotas" rows="2" placeholder="Cómo llegó, qué le pasó, si quiere hacer la clase…"></textarea></div>
@@ -15471,6 +15472,9 @@ function cajaResWhatsapp(){
 const BP_ROL={recibio:'🙌 Recibió',dio:'🤲 Dio y recibió',solo_dio:'🤲 Dio',vino:'👋 Vino'};
 const _bpEncs=()=>_encs.filter(r=>(r.tipo||'encuentro')==='encuentro'&&r.comunidad==='barras'&&_encConf(r)&&r.fecha).sort((a,b)=>b.fecha.localeCompare(a.fecha));
 const _bpAporteDef=e=>{const n=parseFloat(String(e?.aporte||'').replace(/[^\d,.]/g,'').replace(',','.'));return n>0?n:'';};
+/* ¿Cómo llegó? (pedido 16/12): sobre todo para saber cuántas personas pasan de Consciencia a Barras */
+const BP_LLEGO=[['consciencia','🌀 Encuentro de Consciencia'],['sesion','🙌 Sesión con Juan Cruz'],['grupo_fb','📘 Grupo de Facebook'],['instagram','📸 Instagram'],['aliado','🏨 Aliado (posada / hotel)'],['amigo','🤝 La trajo alguien'],['otro','✨ Otro']];
+const _bpLlegoTxt=k=>(BP_LLEGO.find(x=>x[0]===k)||[,''])[1];
 const _bpSeres=()=>typeof seres!=='undefined'&&Array.isArray(seres)?seres:[];
 
 function _encVistaPersonas(){
@@ -15481,6 +15485,8 @@ function _encVistaPersonas(){
   const visitas=p=>Object.keys(p.asis||{}).filter(id=>encMap.has(id));
   const volvieron=P.filter(p=>visitas(p).length>1).length,clase=P.filter(p=>p.hizo_clase).length;
   const totAp=P.reduce((t,p)=>t+aporto(p),0);
+  const deConsc=P.filter(p=>p.llego==='consciencia').length,conLlego=P.filter(p=>p.llego).length;
+  const llegoRes=BP_LLEGO.map(([k,l])=>[l.split(' ')[0],P.filter(p=>p.llego===k).length]).filter(x=>x[1]&&x[0]!=='🌀').map(x=>x[0]+' '+x[1]).join(' · ');
   // control por encuentro: participantes cargados vs personas registradas
   const control=E.filter(e=>e.fecha<hoy).map(e=>{const n=P.filter(p=>(p.asis||{})[e.id]).length;const falta=(+e.participantes||0)-n;
     return `<div style="display:flex;justify-content:space-between;gap:8px;font-size:12.5px;padding:4px 0;border-bottom:1px solid var(--border)"><span>${_encE(_encNom(e))} · ${fd(e.fecha)}</span><span style="color:${falta>0?'var(--or)':'var(--muted)'}">${n} de ${e.participantes||'?'} registradas${(n=>n?' · <b>'+n+' sesiones</b>':'')(_biTot(_biFila(e.id)))} <button class="btn btn-s btn-sm" style="padding:1px 8px" onclick="abrirIntercambio('${_encE(e.id)}')">🤲 Sesiones</button></span></div>`;}).join('');
@@ -15489,7 +15495,7 @@ function _encVistaPersonas(){
     const ult=v.length?v[v.length-1].fecha:'';
     const wa=(p.whatsapp||'').replace(/[^\d]/g,'');
     return `<tr>
-      <td style="font-weight:600">${_encE(p.nombre)}${p.ser_id?' <span class="bdg b-bl" title="Está en Seres">Seres</span>':''}${p.hizo_clase?' <span class="bdg b-or">🎓 Clase</span>':''}${p.facilitador?' <span class="bdg b-gr">🤝 Facilita</span>':''}${(c=>c.length?`<div style="font-size:10.5px;font-weight:400;color:var(--muted)">con ${c.map(([n,x])=>_encE(n)+(x.dio&&x.recibio?' ⇄':x.dio?' (le hizo)':' (recibió)')).join(', ')}</div>`:'')(Object.entries(_biCon(p.id)))}</td>
+      <td style="font-weight:600">${_encE(p.nombre)}${p.ser_id?' <span class="bdg b-bl" title="Está en Seres">Seres</span>':''}${p.hizo_clase?' <span class="bdg b-or">🎓 Clase</span>':''}${p.facilitador?' <span class="bdg b-gr">🤝 Facilita</span>':''}${p.llego?` <span class="bdg b-gy" title="Cómo llegó">${_encE(_bpLlegoTxt(p.llego))}</span>`:''}${(c=>c.length?`<div style="font-size:10.5px;font-weight:400;color:var(--muted)">con ${c.map(([n,x])=>_encE(n)+(x.dio&&x.recibio?' ⇄':x.dio?' (le hizo)':' (recibió)')).join(', ')}</div>`:'')(Object.entries(_biCon(p.id)))}</td>
       <td>${wa?`<a href="https://wa.me/${wa}" target="_blank" rel="noopener" style="color:var(--gl)">${_encE(p.whatsapp)}</a>`:'<span style="color:var(--muted)">—</span>'}</td>
       <td>${v.map(e=>`<span class="bdg b-gy" title="${_encE(BP_ROL[(p.asis[e.id]||{}).rol]||'')}" style="margin:1px">N° ${_encE(e.numero||'?')} ${(BP_ROL[(p.asis[e.id]||{}).rol]||'🙌').split(' ')[0]}</span>`).join('')||'<span style="color:var(--muted)">—</span>'}</td>
       <td>${aporto(p)?_cajaMon(aporto(p)):'<span style="color:var(--muted)">—</span>'}</td>
@@ -15501,6 +15507,7 @@ function _encVistaPersonas(){
       <div class="kc bl"><div class="ki">🔁</div><div class="kl">Volvieron</div><div class="kv">${volvieron}</div><div class="ks">fueron a más de un encuentro</div></div>
       <div class="kc pu"><div class="ki">🎓</div><div class="kl">Hicieron la clase</div><div class="kv">${clase}</div><div class="ks">pueden dar y recibir</div></div>
       <div class="kc go"><div class="ki">🤲</div><div class="kl">Sesiones en encuentros</div><div class="kv">${_biTodas()}</div><div class="ks">${(n=>n?(_biTodas()/n).toFixed(1).replace(".",",")+" por encuentro (en "+n+")":"cargalas en cada encuentro")(E.filter(e=>_biTot(_biFila(e.id))).length)}</div></div>
+      <div class="kc pu" title="Cómo llegaron las demás: ${_encE(llegoRes||'—')}"><div class="ki">🌀</div><div class="kl">Vinieron de Consciencia</div><div class="kv">${deConsc}</div><div class="ks">${conLlego<P.length?`${P.length-conLlego} sin «¿Cómo llegó?»`:(llegoRes||'de '+P.length)}</div></div>
       <div class="kc gr"><div class="ki">💰</div><div class="kl">Aportaron</div><div class="kv" style="font-size:22px">${_cajaMon(totAp)}</div><div class="ks">en total</div></div>
     </div>
     <div style="display:flex;gap:8px;margin-bottom:12px"><button class="btn btn-p btn-sm" onclick="abrirBarPer(null)">+ Persona</button></div>
@@ -15519,6 +15526,8 @@ function abrirBarPer(id){
   $('bpClase').checked=!!p?.hizo_clase;
   $('bpFac').checked=!!p?.facilitador;
   $('bpNotas').value=p?.notas||'';
+  $('bpLlego').innerHTML='<option value="">— No sé —</option>'+BP_LLEGO.map(([k,l])=>`<option value="${k}">${l}</option>`).join('');
+  $('bpLlego').value=p?.llego||'';
   $('bpBorrarBtn').style.display=p?'':'none';
   $('bpSeresList').innerHTML=_bpSeres().filter(s=>s&&s.nombre).map(s=>`<option value="${_encE(s.nombre)}">`).join('');
   _bpBuscarSer(true);
@@ -15558,7 +15567,7 @@ async function guardarBarPer(){
     asis[row.dataset.enc]={rol:row.querySelector('.bp-rol').value,pago:pago>0?pago:null,medio:row.querySelector('.bp-medio').value};
   });
   const data={tipo:'persona_barras',comunidad:'barras',activo:false,nombre,whatsapp:$('bpWa').value.trim(),ser_id:$('bpId').dataset.ser||'',
-    hizo_clase:$('bpClase').checked,facilitador:$('bpFac').checked,notas:$('bpNotas').value.trim(),asis};
+    hizo_clase:$('bpClase').checked,facilitador:$('bpFac').checked,notas:$('bpNotas').value.trim(),llego:$('bpLlego').value,asis};
   // movimientos de caja que corresponden a sus aportes
   const encMap=new Map(_bpEncs().map(e=>[e.id,e]));
   const movs=Object.entries(asis).filter(([eid,a])=>a.pago>0&&encMap.has(eid)).map(([eid,a])=>{const e=encMap.get(eid);return {id:`mov-bp-${id}-${eid}`,data:{
