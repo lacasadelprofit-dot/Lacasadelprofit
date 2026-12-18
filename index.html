@@ -70,7 +70,7 @@ body{font-family:'Segoe UI',system-ui,sans-serif;background:var(--bg);color:var(
 .uname{font-size:13px;font-weight:600;color:var(--text);}
 .urole{font-size:10px;color:var(--muted);}
 .btn-logout{background:none;border:none;color:var(--muted);cursor:pointer;margin-left:auto;font-size:17px;}
-.main{margin-left:242px;flex:1;}
+.main{margin-left:242px;flex:1;min-width:0;}
 .topbar{padding:14px 24px;border-bottom:1px solid #1E1C10;background:rgba(6,6,10,.9);backdrop-filter:blur(10px);display:flex;align-items:center;justify-content:space-between;position:sticky;top:0;z-index:50;}
 .topbar h1{font-size:18px;font-weight:700;color:var(--gl);}
 .topbar .acts{display:flex;gap:8px;}
@@ -439,7 +439,7 @@ th{background:rgba(28,26,46,.88)!important;}
         <select class="fi" id="sesFac" onchange="renderSes()"><option value="">Todos los facilitadores</option></select>
         <select class="fi" id="sesAno" onchange="renderSes()"><option value="">Todos los años</option></select>
         <select class="fi" id="sesEst" onchange="renderSes()"><option value="">Todos los estados</option><option>Completado</option><option>Confirmado</option><option>Pendiente</option><option>Cancelado</option></select>
-        <select class="fi" id="sesProg" onchange="renderSes()"><option value="">Todos los programas</option><option value="__none__">Solo sueltas</option>${['Mes Energético','Despertando la Consciencia','La Cascada','Viajando al 2° Nivel','Transformación Personal','Infinito al Cuadrado'].map(p=>`<option>${p}</option>`).join('')}</select>
+        <select class="fi" id="sesProg" onchange="renderSes()"><option value="">Todos los programas</option><option value="__none__">Solo sueltas</option><option>Mes Energético</option><option>Despertando la Consciencia</option><option>La Cascada</option><option>Viajando al 2° Nivel</option><option>Transformación Personal</option><option>Infinito al Cuadrado</option></select>
         <select class="fi" id="sesPV" onchange="renderSes()"><option value="">Todas las sesiones</option><option value="1">Solo 1° Vez</option></select>
        </div>
        <table>
@@ -883,7 +883,7 @@ th{background:rgba(28,26,46,.88)!important;}
         <div style="background:rgba(14,13,20,.7);border:1px solid rgba(201,168,76,.15);border-left:3px solid var(--gold);border-radius:16px;padding:24px;margin-bottom:16px;backdrop-filter:blur(10px)">
           <div style="font-size:11px;font-weight:700;color:var(--gold);text-transform:uppercase;letter-spacing:1.5px;margin-bottom:16px">✦ 1 — Tu vida genera información</div>
           <div style="display:flex;flex-wrap:wrap;gap:10px;justify-content:center;margin-bottom:16px">
-            ${['💡 Ideas','🎤 Audios','📚 PDFs','🧘 Reflexiones','🎥 Videos','📈 Negocios','✨ Sesiones'].map(b=>`<div style="background:var(--card2);border:1px solid var(--border);border-radius:12px;padding:12px 18px;font-size:13px;color:var(--text)">${b}</div>`).join('')}
+            <div style="background:var(--card2);border:1px solid var(--border);border-radius:12px;padding:12px 18px;font-size:13px;color:var(--text)">💡 Ideas</div><div style="background:var(--card2);border:1px solid var(--border);border-radius:12px;padding:12px 18px;font-size:13px;color:var(--text)">🎤 Audios</div><div style="background:var(--card2);border:1px solid var(--border);border-radius:12px;padding:12px 18px;font-size:13px;color:var(--text)">📚 PDFs</div><div style="background:var(--card2);border:1px solid var(--border);border-radius:12px;padding:12px 18px;font-size:13px;color:var(--text)">🧘 Reflexiones</div><div style="background:var(--card2);border:1px solid var(--border);border-radius:12px;padding:12px 18px;font-size:13px;color:var(--text)">🎥 Videos</div><div style="background:var(--card2);border:1px solid var(--border);border-radius:12px;padding:12px 18px;font-size:13px;color:var(--text)">📈 Negocios</div><div style="background:var(--card2);border:1px solid var(--border);border-radius:12px;padding:12px 18px;font-size:13px;color:var(--text)">✨ Sesiones</div>
           </div>
           <div style="font-size:13px;color:var(--muted);line-height:1.8;text-align:center">Todo lo que pensás, aprendés o creás se convierte en conocimiento</div>
         </div>
@@ -952,7 +952,7 @@ th{background:rgba(28,26,46,.88)!important;}
             <div style="position:absolute;bottom:8%;left:50%;transform:translateX(-50%);background:rgba(61,184,168,.15);border:1px solid rgba(61,184,168,.4);border-radius:20px;padding:7px 18px;font-size:12px;font-weight:700;color:var(--teal);white-space:nowrap">🌀 Expansión</div>
           </div>
           <div style="display:flex;flex-wrap:wrap;gap:8px;justify-content:center">
-            ${['📝 Nota','🎤 Audio','📚 PDF','💡 Idea','🧘 Insight','✨ Sesión'].map(b=>`<div style="background:var(--card2);border:1px solid var(--border);border-radius:10px;padding:8px 14px;font-size:12px;color:var(--muted)">${b}</div>`).join('')}
+            <div style="background:var(--card2);border:1px solid var(--border);border-radius:10px;padding:8px 14px;font-size:12px;color:var(--muted)">📝 Nota</div><div style="background:var(--card2);border:1px solid var(--border);border-radius:10px;padding:8px 14px;font-size:12px;color:var(--muted)">🎤 Audio</div><div style="background:var(--card2);border:1px solid var(--border);border-radius:10px;padding:8px 14px;font-size:12px;color:var(--muted)">📚 PDF</div><div style="background:var(--card2);border:1px solid var(--border);border-radius:10px;padding:8px 14px;font-size:12px;color:var(--muted)">💡 Idea</div><div style="background:var(--card2);border:1px solid var(--border);border-radius:10px;padding:8px 14px;font-size:12px;color:var(--muted)">🧘 Insight</div><div style="background:var(--card2);border:1px solid var(--border);border-radius:10px;padding:8px 14px;font-size:12px;color:var(--muted)">✨ Sesión</div>
           </div>
         </div>
 
@@ -960,7 +960,7 @@ th{background:rgba(28,26,46,.88)!important;}
         <div style="background:rgba(14,13,20,.7);border:1px solid rgba(201,168,76,.2);border-left:3px solid var(--gold);border-radius:16px;padding:24px;margin-bottom:16px;backdrop-filter:blur(10px)">
           <div style="font-size:11px;font-weight:700;color:var(--gold);text-transform:uppercase;letter-spacing:1.5px;margin-bottom:16px">✦ 5 — Nace Profit IA</div>
           <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:10px;margin-bottom:16px">
-            ${[['🙋','Vos preguntás','"¿Qué patrones repito?"'],['🔎','Busca conexiones','En tu universo'],['🧠','Usa tu memoria','Notas, sesiones, audios'],['✨','Respuesta inteligente','Con tu historia']].map(([ico,t,s],i,a)=>`<div style="background:var(--card2);border:1px solid var(--border);border-radius:12px;padding:14px 16px;text-align:center;min-width:130px"><div style="font-size:22px;margin-bottom:6px">${ico}</div><div style="font-size:12px;font-weight:700;color:var(--text)">${t}</div><div style="font-size:10px;color:var(--muted);margin-top:4px">${s}</div></div>${i<a.length-1?`<div style="font-size:20px;color:var(--gold)">→</div>`:''}`).join('')}
+            <div style="background:var(--card2);border:1px solid var(--border);border-radius:12px;padding:14px 16px;text-align:center;min-width:130px"><div style="font-size:22px;margin-bottom:6px">🙋</div><div style="font-size:12px;font-weight:700;color:var(--text)">Vos preguntás</div><div style="font-size:10px;color:var(--muted);margin-top:4px">"¿Qué patrones repito?"</div></div><div style="font-size:20px;color:var(--gold)">→</div><div style="background:var(--card2);border:1px solid var(--border);border-radius:12px;padding:14px 16px;text-align:center;min-width:130px"><div style="font-size:22px;margin-bottom:6px">🔎</div><div style="font-size:12px;font-weight:700;color:var(--text)">Busca conexiones</div><div style="font-size:10px;color:var(--muted);margin-top:4px">En tu universo</div></div><div style="font-size:20px;color:var(--gold)">→</div><div style="background:var(--card2);border:1px solid var(--border);border-radius:12px;padding:14px 16px;text-align:center;min-width:130px"><div style="font-size:22px;margin-bottom:6px">🧠</div><div style="font-size:12px;font-weight:700;color:var(--text)">Usa tu memoria</div><div style="font-size:10px;color:var(--muted);margin-top:4px">Notas, sesiones, audios</div></div><div style="font-size:20px;color:var(--gold)">→</div><div style="background:var(--card2);border:1px solid var(--border);border-radius:12px;padding:14px 16px;text-align:center;min-width:130px"><div style="font-size:22px;margin-bottom:6px">✨</div><div style="font-size:12px;font-weight:700;color:var(--text)">Respuesta inteligente</div><div style="font-size:10px;color:var(--muted);margin-top:4px">Con tu historia</div></div>
           </div>
           <div style="text-align:center;font-size:13px;color:var(--muted);line-height:1.8">Profit no responde como una IA genérica.<br>Responde usando <span style="color:var(--gl);font-weight:700">tu historia, tus ideas y tus patrones</span></div>
         </div>
@@ -17102,24 +17102,36 @@ function _fbgCorridas(){
   const R=[...(_fbg.corridas||[])].sort((a,b)=>(b.f+(b.ini||'')).localeCompare(a.f+(a.ini||'')));
   if(!R.length)return `<div class="card" style="padding:8px 14px;margin-bottom:10px;font-size:12px;color:var(--muted)">🤖 Rutina automática: todavía no hay corridas registradas (corre todos los días 5:03).</div>`;
   const E=_escTW,u=R[0],cort=u.estado==='cortada';
-  const ver=_fbgCorAbierto?R.slice(0,30):R.slice(0,1);
+  // una fila por DÍA (pedido 18/12): también los días sin corrida (❌ no corrió / ✍️ publicaciones sin fila)
+  const hoyD=_fbgHoy(),dias=[];
+  {const ini=new Date(R[R.length-1].f+'T12:00:00');ini.setDate(ini.getDate()-0);const d=new Date(hoyD+'T12:00:00');
+   while(d>=ini&&dias.length<60){dias.push(d.toLocaleDateString('sv-SE'));d.setDate(d.getDate()-1);}}
+  const C=_fbg.comentarios||[];
+  const filasDia=dias.flatMap(dia=>{const rs=R.filter(r=>r.f===dia);if(rs.length)return rs;
+    const cs=C.filter(c=>c.f===dia);
+    return [{f:dia,sin:true,pub:cs.length,ok:cs.filter(c=>_fbgEst(c)==='publicada').length,rev:cs.filter(c=>_fbgEst(c)==='revision').length,
+      estado:dia===hoyD&&!cs.length?'pend':cs.length?'manual':'no'}];});
+  const ver=_fbgCorAbierto?filasDia.slice(0,40):filasDia.slice(0,1);
+  const est=r=>r.sin?(r.estado==='pend'?'<span style="color:var(--muted)">⏳ Todavía no corrió hoy</span>':r.estado==='manual'?'<span style="color:#D4863A">✍️ Sin fila de la rutina (publicaciones a mano o corrida sin anotar)</span>':'<span style="color:#C0392B">❌ No corrió</span>')
+    :r.estado==='cortada'?'<span style="color:#C0392B">⚠️ Se cortó'+(r.motivo?': '+E(r.motivo):'')+'</span>':'<span style="color:#3DAA6A">✅ Completa</span>';
+  const nNo=filasDia.filter(r=>r.sin&&r.estado==='no').length;
   const fF=f=>String(f||'').split('-').reverse().slice(0,2).join('/');
   return `<div class="card" style="padding:10px 14px;margin-bottom:10px;border:1px solid ${cort?'#C0392B':'#3DAA6A'}">
     <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:13px">
       <b>🤖 Rutina automática</b>
       <span style="color:${cort?'#C0392B':'#3DAA6A'}">última: ${fF(u.f)} ${E(u.ini||'')} · ${cort?'⚠️ se cortó':'✅ completa'}</span>
-      <button class="btn btn-s btn-sm" style="padding:1px 8px;margin-left:auto" onclick="_fbgCorAbierto=!_fbgCorAbierto;renderFbGrupos()">${_fbgCorAbierto?'▲ Cerrar':'▼ Historial ('+R.length+')'}</button></div>
+      <button class="btn btn-s btn-sm" style="padding:1px 8px;margin-left:auto" onclick="_fbgCorAbierto=!_fbgCorAbierto;renderFbGrupos()">${_fbgCorAbierto?'▲ Cerrar':'▼ Todos los días ('+filasDia.length+(nNo?' · '+nNo+' sin correr':'')+')'}</button></div>
     <div style="overflow-x:auto;margin-top:6px"><table style="width:100%;border-collapse:collapse;font-size:12px">
       <thead><tr style="color:var(--muted);font-size:11px;text-align:center"><th style="padding:4px 6px;text-align:left">Día</th><th style="padding:4px 6px">Horario</th><th style="padding:4px 6px">Publicó</th><th style="padding:4px 6px">✅ / ⏳</th><th style="padding:4px 6px">Grupos nuevos</th><th style="padding:4px 6px">🙋 Personas</th><th style="padding:4px 6px">👁 Visitas</th><th style="padding:4px 6px;text-align:left">Estado</th></tr></thead>
       <tbody>${ver.map(r=>`<tr style="border-top:1px solid var(--border);text-align:center">
         <td style="padding:4px 6px;text-align:left;white-space:nowrap">${fF(r.f)}</td>
-        <td style="padding:4px 6px;white-space:nowrap">${E(r.ini||'')}${r.fin?'–'+E(r.fin):''}</td>
+        <td style="padding:4px 6px;white-space:nowrap">${r.sin?'—':E(r.ini||'')+(r.fin?'–'+E(r.fin):'')}</td>
         <td style="padding:4px 6px"><b>${+r.pub||0}</b></td>
         <td style="padding:4px 6px">${+r.ok||0} / ${+r.rev||0}</td>
-        <td style="padding:4px 6px">${+r.ing||0}</td>
-        <td style="padding:4px 6px">${+r.pers||0}</td>
+        <td style="padding:4px 6px">${r.sin?'—':+r.ing||0}</td>
+        <td style="padding:4px 6px">${r.sin?'—':+r.pers||0}</td>
         <td style="padding:4px 6px">${r.vis!=null?+r.vis:'—'}</td>
-        <td style="padding:4px 6px;text-align:left">${r.estado==='cortada'?'<span style="color:#C0392B">⚠️ Se cortó'+(r.motivo?': '+E(r.motivo):'')+'</span>':'<span style="color:#3DAA6A">✅ Completa</span>'}${r.nota?'<div style="font-size:10.5px;color:var(--muted)">'+E(r.nota)+'</div>':''}</td></tr>`).join('')}</tbody></table></div>
+        <td style="padding:4px 6px;text-align:left">${est(r)}${r.nota?'<div style="font-size:10.5px;color:var(--muted)">'+E(r.nota)+'</div>':''}</td></tr>`).join('')}</tbody></table></div>
   </div>`;
 }
 // 📊 Alcance del período (pedido 16/12): a cuántos grupos publiqué, cuántas de cada tipo y a cuántas personas llega (miembros de los grupos, sin repetir grupo).
@@ -17160,6 +17172,68 @@ function _fbgAlcance(C,G,L){
           <td style="padding:6px 8px;text-align:right;color:#3DAA6A">${fmtN(pOk)}</td><td style="padding:6px 8px;text-align:right;color:var(--muted)">${fmtN(pAll)}</td><td style="padding:6px 8px;text-align:center">${L.length}</td></tr>
         </tbody></table>
       <div style="font-size:10.5px;color:var(--muted);padding:4px 8px">"Personas" = miembros de los grupos (el alcance posible, no quiénes lo vieron). Si un grupo tiene varias publicaciones, sus miembros se cuentan una sola vez. Grupos sin cantidad de miembros cargada suman 0.</div>
+    </div>`;
+}
+/* 🎯 Embudo por tipo de publicación (pedido 17/12): de las personas que lo pueden ver hasta las que vinieron.
+   Visitas y toques = eventos de la web con el código propio de cada publicación (fbg_NNN), dentro del período.
+   Vinieron = personas 🙋 con resultado Agendó/Vino + sesiones con ese código en "Flyer / origen". */
+function _fbgEmbudo(C,G,L){
+  const fmtN=n=>Number(n||0).toLocaleString('es-AR'),E=_escTW;
+  const gm=id=>+((G.find(g=>g.id===id)||{}).miembros)||0;
+  const evP=(_fbgEv||[]).filter(e=>_fbgEnPer(e.fecha));
+  const SS=(typeof sessions!=='undefined'?sessions:[]);
+  const filas=Object.entries(FBG_TIPOS).map(([k,t])=>{
+    const cs=C.filter(c=>c.tipo===k);if(!cs.length)return null;
+    const pers=[...new Set(cs.filter(c=>_fbgEst(c)==='publicada').map(c=>c.g))].reduce((s,id)=>s+gm(id),0);
+    const cods=new Set(cs.map(c=>String(c.cod||'').toLowerCase()).filter(Boolean));
+    const m=_fbgCuenta(evP.filter(e=>cods.has(String(e.origen||'').toLowerCase())));
+    const ls=L.filter(x=>x.tipo===k);
+    const sesC=SS.filter(s=>cods.has(String(s.flyer||'').toLowerCase())).length;
+    const vino=ls.filter(x=>x.res==='vino'||x.res==='agendo').length+sesC+m.r;
+    return {k,t,pub:cs.length,conCod:cods.size,pers,v:m.v,w:m.w,resp:ls.length,vino,vPub:cods.size?m.v/cods.size:null,v10k:pers?m.v/pers*1e4:null};
+  }).filter(Boolean);
+  if(!filas.length)return '';
+  const pct=(a,b)=>b?Math.round(a/b*100)+'%':'—';
+  const cel=(n,sub,col)=>`<td style="padding:6px 8px;text-align:center"><b${col?` style="color:${col}"`:''}>${n}</b>${sub?`<div style="font-size:10px;color:var(--muted)">${sub}</div>`:''}</td>`;
+  const tot=filas.reduce((a,f)=>({pub:a.pub+f.pub,conCod:a.conCod+f.conCod,pers:a.pers+f.pers,v:a.v+f.v,w:a.w+f.w,resp:a.resp+f.resp,vino:a.vino+f.vino}),{pub:0,conCod:0,pers:0,v:0,w:0,resp:0,vino:0});
+  tot.pers=[...new Set(C.filter(c=>_fbgEst(c)==='publicada').map(c=>c.g))].reduce((s,id)=>s+gm(id),0);  // sin repetir grupos que tienen 2 tipos
+  const sinCod=_fbgCuenta(evP.filter(e=>!/^fbg_/i.test(String(e.origen||''))));
+  // veredicto: solo si hay datos suficientes (al menos 2 tipos con 5+ publicaciones con link propio)
+  const conDatos=filas.filter(f=>f.conCod>=5&&f.vPub!=null).sort((a,b)=>b.vPub-a.vPub);
+  const n1=x=>x.toFixed(1).replace('.',','),nom=f=>`${f.t.i} ${E(f.t.l)}`;
+  let ver;
+  if(conDatos.length<2)ver=`⏳ Todavía hay pocos datos para comparar: hacen falta al menos 5 publicaciones con link propio en 2 tipos (hoy: ${filas.map(f=>f.t.i+' '+f.conCod).join(' · ')}). Con la rutina diaria se llega en pocos días.`;
+  else{
+    const [a,b]=conDatos,r=b.vPub>0?a.vPub/b.vPub:null;
+    ver=r!=null&&r<1.2?`⚖️ Por publicación van parejos: ${conDatos.map(f=>nom(f)+' '+n1(f.vPub)).join(' · ')} visitas.`
+      :`🏆 Lo que más visitas trae por publicación: <b>${nom(a)}</b> (${n1(a.vPub)}${r?`, ${n1(r)} veces más que ${nom(b)}`:''}).`;
+    const p=conDatos.filter(f=>f.v10k!=null).sort((x,y)=>y.v10k-x.v10k);
+    if(p.length>=2&&p[1].v10k>0&&p[0].v10k/p[1].v10k>=1.5)ver+=` Según el tamaño de los grupos, rinde más <b>${nom(p[0])}</b>: ${n1(p[0].v10k)} visitas cada 10.000 personas contra ${n1(p[1].v10k)} de ${nom(p[1])}.`;
+    if(tot.v>=30&&!tot.vino)ver+=' Todavía ninguna visita terminó en ✅: revisá que estén marcadas las que agendaron.';
+  }
+  return `<div style="font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.4px;margin:4px 0">🎯 Embudo: qué publicación trae gente</div>
+    <div class="card" style="padding:4px 6px;margin-bottom:12px;overflow-x:auto">
+      <table style="width:100%;border-collapse:collapse;font-size:12.5px">
+        <thead><tr style="color:var(--muted);font-size:11px;text-align:center">
+          <th style="padding:6px 8px;text-align:left">Tipo</th>
+          <th style="padding:6px 8px" title="Miembros de los grupos con la publicación aprobada">🧑‍🤝‍🧑 La pueden ver</th>
+          <th style="padding:6px 8px" title="Publicaciones del período (abajo, cuántas tienen link propio y se pueden medir)">📝 Publicaciones</th>
+          <th style="padding:6px 8px" title="Visitas a la web con el link propio">👁 Visitas</th>
+          <th style="padding:6px 8px" title="Tocaron WhatsApp, Instagram o un botón en la web (y % de las visitas)">💬 Escribieron</th>
+          <th style="padding:6px 8px" title="Personas que comentaron o escribieron por Facebook (🙋)">🙋 Respondieron</th>
+          <th style="padding:6px 8px" title="Agendaron o vinieron: 🙋 marcadas Agendó/Vino + reservas online + sesiones con el código en Flyer / origen">✅ Vinieron</th>
+          <th style="padding:6px 8px" title="Visitas por cada publicación con link propio">👁 por publ.</th>
+          <th style="padding:6px 8px" title="Visitas cada 10.000 personas que la pueden ver">👁 c/10.000</th></tr></thead>
+        <tbody>${filas.map(f=>`<tr style="border-top:1px solid var(--border)">
+          <td style="padding:6px 8px;white-space:nowrap"><span style="color:${f.t.c}">${f.t.i}</span> ${E(f.t.l)}</td>
+          ${cel(fmtN(f.pers))}${cel(f.pub,f.conCod<f.pub?`${f.conCod} con link`:'')}${cel(f.v,'','#3DAA6A')}${cel(f.w,f.v?pct(f.w,f.v):'')}${cel(f.resp)}${cel(f.vino,'','#C9A84C')}
+          ${cel(f.vPub==null?'—':f.vPub.toFixed(1).replace('.',','))}${cel(f.v10k==null?'—':f.v10k.toFixed(1).replace('.',','))}</tr>`).join('')}
+          <tr style="border-top:2px solid var(--border);font-weight:700"><td style="padding:6px 8px">Total</td>
+          ${cel(fmtN(tot.pers))}${cel(tot.pub,tot.conCod<tot.pub?`${tot.conCod} con link`:'')}${cel(tot.v,'','#3DAA6A')}${cel(tot.w,tot.v?pct(tot.w,tot.v):'')}${cel(tot.resp)}${cel(tot.vino,'','#C9A84C')}
+          ${cel(tot.conCod?(tot.v/tot.conCod).toFixed(1).replace('.',','):'—')}${cel(tot.pers?(tot.v/tot.pers*1e4).toFixed(1).replace('.',','):'—')}</tr>
+        </tbody></table>
+      <div style="font-size:12px;padding:8px 8px 4px">${ver}</div>
+      <div style="font-size:10.5px;color:var(--muted);padding:2px 8px 6px">Solo se miden las publicaciones con link propio (desde el 14/12). ${sinCod.v||sinCod.w?`Además llegaron desde Facebook sin código: <b>${sinCod.v}</b> visitas y <b>${sinCod.w}</b> toques en WhatsApp/botones (publicaciones viejas o links compartidos). `:''}Para que ✅ cuente bien: cuando alguien de Facebook agende, marcá 🙋 «Agendó/Vino» o poné su código (ej. FBG_014) en «Flyer / origen» de la sesión.</div>
     </div>`;
 }
 async function renderFbGrupos(){
@@ -17225,7 +17299,7 @@ async function renderFbGrupos(){
       ${(()=>{const evP=(_fbgEv||[]).filter(e=>_fbgEnPer(e.fecha)),M=_fbgCuenta(evP),cc=_fbgCuenta(evP.filter(e=>/^fbg_/i.test(e.origen)));
         return card(C.length,'publicaciones hechas','#5B9BD5')+card(M.v,'👁 visitas a la web desde Facebook'+(M.v?' ('+cc.v+' con link propio)':''),'#3DAA6A')+card(M.w,'💬 tocaron WhatsApp, Instagram o un botón','#9B82D4')+card(M.r,'📅 reservas online','#C9A84C')+card(L.length,'🙋 personas anotadas a mano'+(vinieron?' · '+vinieron+' agendaron o vinieron':''),'#E07B5A');})()}
     </div>
-    ${_fbgAlcance(C,G,L)}
+    ${_fbgAlcance(C,G,L)}${_fbgEmbudo(C,G,L)}
     <div style="font-size:12px;color:var(--muted);margin-bottom:8px">Tocá ${Object.values(FBG_TIPOS).map(t=>t.i+' '+t.l).join(' · ')} para sumar una publicación (con su link, para seguirla después en ▼ Ver). 👁 se cuenta solo con el link propio de cada publicación. +🙋 cuando alguien te escribe directo diciendo que te vio en ese grupo.</div>
     ${(()=>{const sel=(k,ops,todo)=>`<select onchange="_fbgF.${k}=this.value;renderFbGrupos()" style="height:30px;font-size:12px;padding:0 6px;border-radius:6px;background:${_fbgF[k]?'rgba(201,168,76,.15)':'var(--card)'};color:var(--text);border:1px solid ${_fbgF[k]?'var(--gold)':'var(--border)'}"><option value="">${todo}</option>${ops.map(([v,l])=>`<option value="${v}" ${_fbgF[k]===v?'selected':''}>${l}</option>`).join('')}</select>`;
       const mF=LST.reduce((s,x)=>s+(+x.g.miembros||0),0);
